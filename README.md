@@ -1,38 +1,156 @@
 # PremiseFold
 
-PremiseFold helps a founder decide which assumptions about a startup idea to test next. A founder who expects strong demand can still have little evidence about what customers will pay. The Phase I Java engine makes the effect of each assumption visible in a score breakdown.
+PremiseFold helps founders identify assumptions to test before investing in a startup. A founder can believe that demand is strong while having little evidence of willingness to pay. The breakdown shows how much each rating affects the result.
 
-**Phase I is a working console application and reusable scoring engine.** The current example evaluates MediQueue, a fictional clinic queue management startup in India. Its founder-supplied ratings yield **75.0/100** and **Promising but requires improvement**. A score of 75 does not mean a 75% chance of success.
+**Phase II is a working Spring Boot REST API.** The Phase I console and the API call one Java scoring engine. Both return **75.0/100** for the fictional MediQueue example, classified as **Promising but requires improvement**. The score reflects founder inputs. It does not estimate a probability of success.
 
-## Run in GitHub Codespaces or a local checkout
+[API reference](docs/phase-2-api.md) · [Architecture and Phase I audit](docs/phase-2-architecture.md) · [Debugging guide](docs/phase-2-debugging-guide.md) · [Code walkthrough](docs/phase-2-code-explanation.md)
 
-Use a JDK 21 and Maven 3.9 or newer in the folder containing `pom.xml`. This revision was verified with OpenJDK 21 and Maven 3.9.11. The existing POM targets Java release 21 and declares JUnit Jupiter 5.13.4 for tests only.
+## Open the existing project
 
-1. Open the repository's default branch in a Codespace, or use an authenticated Git checkout. If an older Codespace shows `master`, check the branch on GitHub before assuming it contains the latest merge. Preserve any local edits.
-2. In the terminal, verify that Maven is using JDK 21. A first Maven build needs access to download plugins and test dependencies.
-3. Compile and run the demonstration.
+In the existing Codespace, use **File → Open Folder** and select `/workspaces/PremiseFold`. Check the terminal path too. On another computer, use the root of your authenticated checkout.
 
-```sh
+```bash
+cd /workspaces/PremiseFold
+git status -sb
+git log -1 --oneline
+```
+
+If you are still on the Phase I branch and the working tree is clean, fetch the Phase II branch once. Preserve any local edits before switching. Skip this block if you already have this revision open.
+
+```bash
+git fetch origin
+git switch phase-2-spring-boot
+```
+
+### Build and run
+
+Use JDK 21 and Maven. This revision was verified with OpenJDK 21.0.13.1 and Maven 3.9.11. The first build downloads dependencies. Maven's Java version must also be 21. No application secrets, database or external AI service are needed.
+
+```bash
 java -version
 javac -version
 mvn -version
-mvn compile
+mvn clean test
+mvn clean verify
+mvn spring-boot:run
+```
+
+Both clean commands run the tests. The verify command also builds the executable JAR. For subsequent launches you can use just `mvn spring-boot:run`. Wait for `Started PremiseFoldApplication`. Keep this terminal running and open a **second terminal** in the same project for the API calls.
+
+The server listens on 127.0.0.1, port 8080 by default. To choose another port run `PORT=8081 mvn spring-boot:run` and change the client URL. To use the packaged backend, stop the Maven server with Ctrl+C and run the following from the same directory.
+
+```bash
+java -jar target/premisefold-0.1.0-SNAPSHOT.jar
+```
+
+The original Phase I demo is still available after compilation. This command prints the report and exits.
+
+```bash
 java -cp target/classes com.premisefold.app.Main
 ```
 
-No prompt, database, API key or network connection is required at runtime. The classpath command above loads the compiled classes directly.
+## Try the API
 
-### Test and package
+| Method | Path | Expected result |
+| --- | --- | --- |
+| GET | `/api/v1/health` | 200 with UP and the application name |
+| GET | `/api/v1/validation/criteria` | 200 with eight ordered factors, limits, weights, scoring formula and bands |
+| POST | `/api/v1/validation/evaluate` | 200 with an evaluation. The server keeps no record of the request. |
 
-```sh
-mvn clean test
-mvn clean package
-java -cp target/premisefold-0.1.0-SNAPSHOT.jar com.premisefold.app.Main
+Run this in the second terminal from the repository root.
+
+```bash
+BASE=http://127.0.0.1:8080
+curl -i -H 'Accept: application/json' "$BASE/api/v1/health"
+curl -i -H 'Accept: application/json' "$BASE/api/v1/validation/criteria"
+curl -i -H 'Accept: application/json' -H 'Content-Type: application/json' \
+  --data-binary @src/test/resources/mediqueue.json "$BASE/api/v1/validation/evaluate"
 ```
 
-The two Maven commands each run the suite. The existing POM produces a plain JAR, so the last command specifies the entry point explicitly. The verified summary for each clean run was `Tests run: 40, Failures: 0, Errors: 0, Skipped: 0` and `BUILD SUCCESS`.
+The last request posts [mediqueue.json](src/test/resources/mediqueue.json). Include **industry**, a required Phase I field. Use all eight exact rating keys and integer JSON values from 0 through 10. A missing factor or malformed input returns 400. Paths, methods and media types can produce 404, 405 and 415 respectively. The [API guide](docs/phase-2-api.md#error-contract) gives examples and the structured error format.
 
-[ScoringEngineTest.java](src/test/java/com/premisefold/ScoringEngineTest.java) checks the worked example and every contribution, total weight, extremes, threshold neighbors, input errors, protected collections, repeatability, country neutrality and actual console formatting in a German locale. The [debugging guide](docs/phase-1-debugging-guide.md) shows how to isolate one failing case.
+<details>
+<summary>View the complete MediQueue request</summary>
+
+```json
+{
+  "startupName": "MediQueue",
+  "problem": "Patients experience long waiting times at clinics.",
+  "solution": "A digital appointment booking and queue management platform.",
+  "targetCustomers": "Small and medium-sized clinics",
+  "country": "India",
+  "industry": "Healthcare software",
+  "revenueModel": "Monthly subscription paid by clinics.",
+  "ratings": {
+    "problemSeverity": 9,
+    "marketDemand": 8,
+    "willingnessToPay": 7,
+    "competitiveDifferentiation": 6,
+    "technicalFeasibility": 8,
+    "businessModelViability": 7,
+    "customerAccessibility": 6,
+    "executionReadiness": 7
+  }
+}
+```
+
+</details>
+
+<details>
+<summary>View the successful JSON response</summary>
+
+```json
+{
+  "startupName": "MediQueue",
+  "score": 75.0,
+  "classification": "Promising but requires improvement",
+  "breakdown": [
+    {"key": "problemSeverity", "label": "Problem severity", "rating": 9, "weight": 20, "contribution": 18.0},
+    {"key": "marketDemand", "label": "Market demand", "rating": 8, "weight": 20, "contribution": 16.0},
+    {"key": "willingnessToPay", "label": "Willingness to pay", "rating": 7, "weight": 15, "contribution": 10.5},
+    {"key": "competitiveDifferentiation", "label": "Competitive differentiation", "rating": 6, "weight": 15, "contribution": 9.0},
+    {"key": "technicalFeasibility", "label": "Technical feasibility", "rating": 8, "weight": 10, "contribution": 8.0},
+    {"key": "businessModelViability", "label": "Business model viability", "rating": 7, "weight": 10, "contribution": 7.0},
+    {"key": "customerAccessibility", "label": "Customer accessibility", "rating": 6, "weight": 5, "contribution": 3.0},
+    {"key": "executionReadiness", "label": "Execution readiness", "rating": 7, "weight": 5, "contribution": 3.5}
+  ],
+  "strongestFactor": "problemSeverity",
+  "weakestFactor": "competitiveDifferentiation",
+  "ratingsSource": "FOUNDER_PROVIDED",
+  "methodologyVersion": "1.0",
+  "limitations": "Founder ratings are unverified. This heuristic does not predict startup success."
+}
+```
+
+</details>
+
+### Postman and private Codespaces access
+
+Import [the Postman collection](docs/postman/PremiseFold-Phase-II.postman_collection.json) and [the local environment](docs/postman/PremiseFold-Local.postman_environment.json). Select **PremiseFold Local**, check `baseUrl` and send **Health check** first. Use the Codespace terminal for direct access. For a browser, forward the server port from **Ports**, keep visibility **Private** and open the forwarded origin followed by `/api/v1/health`. Remote Postman access needs authorization at the private proxy. Follow the [private port instructions](docs/phase-2-api.md#postman-and-codespaces). Keep secrets out of exports and Git.
+
+## Architecture and tests
+
+The [Maven build](pom.xml) uses Java 21, Spring Boot 4.2.0, Spring Web MVC, embedded Tomcat, Jackson 3, Jakarta Bean Validation with Apache BVal, JUnit 5, Spring Boot Test and MockMvc. One Spring application serves the three endpoints.
+
+| Component | Role |
+| --- | --- |
+| [PremiseFoldApplication](src/main/java/com/premisefold/PremiseFoldApplication.java) | Starts the server and provides the existing plain Java scoring engine as a bean. |
+| [Controllers](src/main/java/com/premisefold/controller) and [DTOs](src/main/java/com/premisefold/dto) | Route requests and describe public JSON. [Jackson configuration](src/main/java/com/premisefold/config/JsonConfiguration.java) prevents silent input conversion. |
+| [ValidationService](src/main/java/com/premisefold/service/ValidationService.java) | Converts the request to domain objects and maps the result back. Reads criteria from the same enums used by the engine. |
+| [ScoringEngine](src/main/java/com/premisefold/service/ScoringEngine.java) | Checks domain rules and calculates scores without HTTP, JSON or framework dependencies. |
+| [GlobalExceptionHandler](src/main/java/com/premisefold/exception/GlobalExceptionHandler.java) | Converts known input failures and routing errors to structured responses. Unexpected failures produce a generic 500. |
+
+The [architecture guide](docs/phase-2-architecture.md#layout-and-responsibilities) lists every package and traces startup, success and rejection through five diagrams.
+
+| Verified check | Result |
+| --- | --- |
+| [Phase I audit](docs/phase-2-architecture.md#phase-i-audit) | 40 original tests passed before migration. The console output stayed identical after migration. |
+| `mvn clean test` and `mvn clean verify` | Each ran [40 core tests](src/test/java/com/premisefold/ScoringEngineTest.java) and [38 API cases](src/test/java/com/premisefold/ValidationApiTest.java). All 78 passed with zero failures, errors or skips. |
+| Running server | 25 curl checks passed on each of the Maven and executable JAR launches. The isolated 500 test uses a test-only failing service. |
+| Postman collection | Newman executed 13 requests and 46 assertions with zero failures. The Postman desktop UI and the private Codespaces proxy still need a check in the user's own environment. |
+
+To narrow a failure, use `mvn -Dtest=ScoringEngineTest test` or `mvn -Dtest=ValidationApiTest test`. For a walkthrough with actual values and breakpoints, see [trace a successful evaluation](docs/phase-2-debugging-guide.md#trace-a-successful-evaluation).
 
 ## Input and scoring
 
@@ -105,9 +223,9 @@ Weakest       Competitive differentiation
 This heuristic does not estimate the probability of startup success.
 ```
 
-## Project structure and architecture
+## Core Java files
 
-Production packages live under `src/main/java/com/premisefold/`. The application uses only the Java standard library.
+The console and web service share the classes under `src/main/java/com/premisefold/`. The scoring path only uses Java standard library types and project classes.
 
 | Path | Role |
 | --- | --- |
@@ -123,13 +241,12 @@ Production packages live under `src/main/java/com/premisefold/`. The application
 | [src/test/java/com/premisefold/ScoringEngineTest.java](src/test/java/com/premisefold/ScoringEngineTest.java) | JUnit 5 regression and console tests. |
 | [pom.xml](pom.xml) · [.gitignore](.gitignore) | Maven build and exclusions for generated or private files. |
 
-The validator rejects null inputs, empty or whitespace-only required text, missing, null or unsupported keys, and null or invalid values. Ratings are never filled in, clipped or silently converted. On rejection, `IllegalArgumentException` reaches the caller before scoring. The demo reports the reason on standard error and exits with status 1. The engine performs no console operations.
+The validator rejects null inputs, empty or whitespace-only required text, missing, null or unsupported keys, and null or invalid values. Ratings are never filled in, clipped or silently converted. On rejection, `InvalidInputException` (a subclass of `IllegalArgumentException`) reaches the caller before scoring. The demo reports the reason on standard error and exits with status 1. The engine performs no console operations.
 
-## Learn and extend
+## Status and next phase
 
-- [Class diagram](docs/phase-1-code-explanation.md#objects-and-dependencies) and [sequence diagram](docs/phase-1-code-explanation.md#runtime-sequence)
-- [Calls, source lines and returned values](docs/phase-1-code-explanation.md#calls-and-returned-values)
-- [MediQueue debugger walkthrough](docs/phase-1-debugging-guide.md#mediqueue-dry-run) and [common faults](docs/phase-1-debugging-guide.md#common-faults-and-fixes)
-- [Phase II integration plan](docs/phase-1-code-explanation.md#phase-ii-handoff)
+This version is stateless. It has no persistence, authentication, public deployment, AI recommendations or frontend. Country and sector provide context only. The server runs locally and requires no external services.
 
-Phase II can map a request DTO into these objects, inject the engine into a Spring Boot application service and map the result into a response DTO. A criteria endpoint can reuse the enum directly. Later work may include evidence tracking, AI analysis, what-if comparisons, persistence and the frontend. These features remain outside Phase I.
+Phase III can add persistence behind the application service while leaving the engine independent. Stored results will need the input ratings and methodology version for reproducibility. Later phases can add evidence tracking, contextual AI analysis, what-if comparisons, a validation roadmap, the frontend and deployment. Those features have not been started here.
+
+For learning, start with the [Phase II code walkthrough](docs/phase-2-code-explanation.md) and [debugging guide](docs/phase-2-debugging-guide.md). The original [Phase I explanations](https://github.com/chanukya13/PremiseFold/blob/05e9987c3b2ad59839f52152a5cffa3f9cb88326/docs/phase-1-code-explanation.md) and [Phase I debugging guide](https://github.com/chanukya13/PremiseFold/blob/05e9987c3b2ad59839f52152a5cffa3f9cb88326/docs/phase-1-debugging-guide.md) are linked at the exact revision their line numbers and packaging instructions describe.
