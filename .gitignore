@@ -37,3 +37,8 @@ postgres-data/
 *.dump
 *.pgpass
 .pgpass
+
+# Local AI credentials and private analysis exports
+.gemini/
+gemini-key*
+ai-reports/

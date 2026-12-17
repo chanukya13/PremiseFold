@@ -1,0 +1,46 @@
+package com.premisefold.ai;
+
+import org.springframework.http.HttpStatus;
+
+public final class AnalysisFailure extends RuntimeException {
+    public enum Kind {
+        DISABLED(503, "AI generation is disabled."),
+        MISSING_KEY(503, "The server has no Gemini API key configured."),
+        CONFIGURATION(503, "Check the server's Gemini model and limits."),
+        CREDENTIALS(503, "Check Gemini credentials and project access."),
+        PROVIDER_LIMIT(503, "Gemini quota or rate limit reached. Try later."),
+        UNAVAILABLE(503, "Gemini is unavailable. Try later."),
+        TIMEOUT(504, "Gemini did not finish in time."),
+        BLOCKED(502, "Gemini blocked this request or response."),
+        TRUNCATED(502, "Gemini returned an incomplete report."),
+        EMPTY(502, "Gemini returned no report."),
+        INVALID(502, "Gemini returned an invalid analysis."),
+        BUSY(409, "Analysis is already in progress. Retrieve its status."),
+        SUPERSEDED(409, "This generation attempt is no longer current."),
+        LIMITED(429, "Local generation limit reached. Wait one minute."),
+        MISSING(404, "No analysis exists for this evaluation.");
+
+        private final HttpStatus status;
+        private final String message;
+
+        Kind(int status, String message) {
+            this.status = HttpStatus.valueOf(status);
+            this.message = message;
+        }
+    }
+
+    private final Kind kind;
+
+    public AnalysisFailure(Kind kind) {
+        super(kind.message);
+        this.kind = kind;
+    }
+
+    public Kind kind() {
+        return kind;
+    }
+
+    public HttpStatus status() {
+        return kind.status;
+    }
+}

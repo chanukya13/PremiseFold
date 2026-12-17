@@ -1,7 +1,7 @@
 {
   "info": {
-    "name": "PremiseFold Phase III",
-    "description": "Run in order on a private development server. Saves one fictional MediQueue sample and removes a separate disposable copy. Requires PremiseFold Local. The main evaluationId is never a deletion target.",
+    "name": "PremiseFold Phase IV",
+    "description": "Run in order on a private development server. Saves one fictional MediQueue sample and removes a separate disposable copy. Requires PremiseFold Local. The main evaluationId is never a deletion target. Gemini POSTs require aiMode set explicitly to live or disabled. The live path sends the fictional sample to Google and can cost money. Never save credentials in this collection.",
     "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
   },
   "variable": [
@@ -833,6 +833,230 @@
               "  pm.expect(payload.status).to.equal(415);",
               "  pm.expect(payload.fieldErrors).to.be.an(\"object\");",
               "});"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "AI rejects invalid UUID",
+      "request": {
+        "method": "GET",
+        "header": [
+          {
+            "key": "Accept",
+            "value": "application/json"
+          }
+        ],
+        "url": "{{baseUrl}}/api/v1/validation/bad-id/ai-analysis"
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('HTTP 400', () => pm.response.to.have.status(400));",
+              "const value = pm.response.json();",
+              "pm.test('Safe error', () => pm.expect(value).to.have.all.keys('status','message','error','fieldErrors'));"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "AI rejects missing evaluation",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Accept",
+            "value": "application/json"
+          }
+        ],
+        "url": "{{baseUrl}}/api/v1/validation/{{pfDisposableId}}/ai-analysis"
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('HTTP 404', () => pm.response.to.have.status(404));",
+              "const value = pm.response.json();",
+              "pm.test('Safe error', () => pm.expect(value).to.have.all.keys('status','message','error','fieldErrors'));"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "AI report not created yet",
+      "request": {
+        "method": "GET",
+        "header": [
+          {
+            "key": "Accept",
+            "value": "application/json"
+          }
+        ],
+        "url": "{{baseUrl}}/api/v1/validation/{{evaluationId}}/ai-analysis"
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('HTTP 404', () => pm.response.to.have.status(404));",
+              "const value = pm.response.json();",
+              "pm.test('Safe error', () => pm.expect(value).to.have.all.keys('status','message','error','fieldErrors'));"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Disabled server refuses generation",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Accept",
+            "value": "application/json"
+          }
+        ],
+        "url": "{{baseUrl}}/api/v1/validation/{{evaluationId}}/ai-analysis"
+      },
+      "event": [
+        {
+          "listen": "prerequest",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "if (pm.environment.get('aiMode') !== 'disabled') pm.execution.skipRequest();"
+            ]
+          }
+        },
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('HTTP 503', () => pm.response.to.have.status(503));",
+              "const value = pm.response.json();",
+              "pm.test('Safe error', () => pm.expect(value).to.have.all.keys('status','message','error','fieldErrors'));"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Generate Gemini analysis for fictional sample",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Accept",
+            "value": "application/json"
+          }
+        ],
+        "url": "{{baseUrl}}/api/v1/validation/{{evaluationId}}/ai-analysis"
+      },
+      "event": [
+        {
+          "listen": "prerequest",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "if (pm.environment.get('aiMode') !== 'live') pm.execution.skipRequest();"
+            ]
+          }
+        },
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('HTTP 201', () => pm.response.to.have.status(201));",
+              "const value = pm.response.json();",
+              "pm.test('Matches the saved evaluation', () => pm.expect(value.evaluationId).to.equal(pm.environment.get('evaluationId')));",
+              "pm.test('Complete analysis', () => { pm.expect(value.status).to.equal('COMPLETED'); pm.expect(value.report.scoringCritique).to.have.lengthOf(8); pm.expect(Object.keys(value.report)).to.have.lengthOf(13); });",
+              "pm.variables.set('pfAttempt', value.attemptId);"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Retrieve saved AI report",
+      "request": {
+        "method": "GET",
+        "header": [
+          {
+            "key": "Accept",
+            "value": "application/json"
+          }
+        ],
+        "url": "{{baseUrl}}/api/v1/validation/{{evaluationId}}/ai-analysis"
+      },
+      "event": [
+        {
+          "listen": "prerequest",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "if (pm.environment.get('aiMode') !== 'live') pm.execution.skipRequest();"
+            ]
+          }
+        },
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+              "const value = pm.response.json();",
+              "pm.test('Matches the saved evaluation', () => pm.expect(value.evaluationId).to.equal(pm.environment.get('evaluationId')));",
+              "pm.test('Complete analysis', () => { pm.expect(value.status).to.equal('COMPLETED'); pm.expect(value.report.scoringCritique).to.have.lengthOf(8); pm.expect(Object.keys(value.report)).to.have.lengthOf(13); });",
+              "if (pm.variables.get('pfAttempt')) pm.test('Same attempt', () => pm.expect(value.attemptId).to.equal(pm.variables.get('pfAttempt')));"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Repeat POST reuses report",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Accept",
+            "value": "application/json"
+          }
+        ],
+        "url": "{{baseUrl}}/api/v1/validation/{{evaluationId}}/ai-analysis"
+      },
+      "event": [
+        {
+          "listen": "prerequest",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "if (pm.environment.get('aiMode') !== 'live') pm.execution.skipRequest();"
+            ]
+          }
+        },
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+              "const value = pm.response.json();",
+              "pm.test('Matches the saved evaluation', () => pm.expect(value.evaluationId).to.equal(pm.environment.get('evaluationId')));",
+              "pm.test('Complete analysis', () => { pm.expect(value.status).to.equal('COMPLETED'); pm.expect(value.report.scoringCritique).to.have.lengthOf(8); pm.expect(Object.keys(value.report)).to.have.lengthOf(13); });",
+              "if (pm.variables.get('pfAttempt')) pm.test('Same attempt', () => pm.expect(value.attemptId).to.equal(pm.variables.get('pfAttempt')));"
             ]
           }
         }

@@ -1,0 +1,163 @@
+{
+  "executiveSummary": {
+    "summary": "MediQueue would let Indian clinics coordinate appointments and walk-ins.",
+    "mainOpportunity": "Shorten reception queues without replacing the clinic register.",
+    "mainConcern": "Owners may see delays as a staffing issue.",
+    "validationReadiness": "Ready for observation at a willing clinic."
+  },
+  "problemAnalysis": "Patients may wait often at peak periods. Compare register entries with observed delays and ask receptionists which delays they can control.",
+  "marketAnalysis": "Interview local clinic associations in India about digital workflows. Estimate reachable practices using directories after verifying which clinics have reliable connectivity.",
+  "customerAnalysis": "A small urban clinic owner may pay, while a receptionist handles changes. Confirm whether busy staff can switch from paper and who approves fees.",
+  "competitiveAnalysis": "Booking tools compete directly and phone lists indirectly. Test a mixed queue for walk-ins because existing systems could copy reminders.",
+  "revenueModelAnalysis": "A subscription needs repeat use. Compare paid pilot interest against onboarding and support costs per clinic.",
+  "swotAnalysis": {
+    "strengths": [
+      "A shared queue can serve walk-ins."
+    ],
+    "weaknesses": [
+      "Reception staff must keep the list current."
+    ],
+    "opportunities": [
+      "Pilot at clinics with frequent afternoon delays."
+    ],
+    "threats": [
+      "Existing practice software can add a queue view."
+    ]
+  },
+  "risks": [
+    {
+      "category": "ADOPTION",
+      "severity": "HIGH",
+      "description": "Dual data entry",
+      "reason": "A second list may slow staff.",
+      "mitigation": "Test a paper replacement on one shift."
+    },
+    {
+      "category": "REGULATORY",
+      "severity": "HIGH",
+      "description": "Patient privacy",
+      "reason": "A visible queue may expose names.",
+      "mitigation": "Use anonymous tickets and review local obligations."
+    },
+    {
+      "category": "FINANCIAL",
+      "severity": "MEDIUM",
+      "description": "Costly support",
+      "reason": "Small clinics may need onsite training.",
+      "mitigation": "Measure staff setup time during a pilot."
+    }
+  ],
+  "scoringCritique": [
+    {
+      "factor": "problemSeverity",
+      "founderRating": 9,
+      "evidenceAvailable": "FOUNDER_INPUT_ONLY",
+      "potentialOverconfidence": "The longest wait may be atypical.",
+      "missingInformation": "Peak and normal wait logs.",
+      "validationMethod": "Observe clinic queues across shifts."
+    },
+    {
+      "factor": "marketDemand",
+      "founderRating": 8,
+      "evidenceAvailable": "FOUNDER_INPUT_ONLY",
+      "potentialOverconfidence": "Frustration may not drive demand.",
+      "missingInformation": "Requests for a different workflow.",
+      "validationMethod": "Ask clinic managers about past solution searches."
+    },
+    {
+      "factor": "willingnessToPay",
+      "founderRating": 7,
+      "evidenceAvailable": "FOUNDER_INPUT_ONLY",
+      "potentialOverconfidence": "Patient interest may not mean clinic budgets.",
+      "missingInformation": "Spending authority.",
+      "validationMethod": "Offer a paid trial to the owner."
+    },
+    {
+      "factor": "competitiveDifferentiation",
+      "founderRating": 6,
+      "evidenceAvailable": "FOUNDER_INPUT_ONLY",
+      "potentialOverconfidence": "A shared queue may be common.",
+      "missingInformation": "Comparison against current tools.",
+      "validationMethod": "Compare the receptionist workflow with a phone list."
+    },
+    {
+      "factor": "technicalFeasibility",
+      "founderRating": 8,
+      "evidenceAvailable": "FOUNDER_INPUT_ONLY",
+      "potentialOverconfidence": "WiFi may be unreliable.",
+      "missingInformation": "Connectivity at the desk.",
+      "validationMethod": "Prototype an offline ticket."
+    },
+    {
+      "factor": "businessModelViability",
+      "founderRating": 7,
+      "evidenceAvailable": "FOUNDER_INPUT_ONLY",
+      "potentialOverconfidence": "Support costs could dominate fees.",
+      "missingInformation": "Onboarding time per site.",
+      "validationMethod": "Track staff hours during a clinic pilot."
+    },
+    {
+      "factor": "customerAccessibility",
+      "founderRating": 6,
+      "evidenceAvailable": "FOUNDER_INPUT_ONLY",
+      "potentialOverconfidence": "Owners may be hard to reach.",
+      "missingInformation": "Warm clinic introductions.",
+      "validationMethod": "Measure replies to direct outreach."
+    },
+    {
+      "factor": "executionReadiness",
+      "founderRating": 7,
+      "evidenceAvailable": "FOUNDER_INPUT_ONLY",
+      "potentialOverconfidence": "The team may lack support capacity.",
+      "missingInformation": "Owner for incident handling.",
+      "validationMethod": "Rehearse a busy shift."
+    }
+  ],
+  "assumptions": [
+    {
+      "statement": "Clinics would pay monthly.",
+      "whyItMatters": "Fees fund support.",
+      "evidenceAvailable": "FOUNDER_INPUT_ONLY",
+      "evidenceMissing": "Owner commitment.",
+      "validationExperiment": "Offer a paid trial.",
+      "priority": "HIGH"
+    },
+    {
+      "statement": "Staff can update a queue during rush hour.",
+      "whyItMatters": "Delays break the experience.",
+      "evidenceAvailable": "FOUNDER_INPUT_ONLY",
+      "evidenceMissing": "A live trial.",
+      "validationExperiment": "Observe a paper simulation.",
+      "priority": "HIGH"
+    },
+    {
+      "statement": "Patients will use ticket numbers.",
+      "whyItMatters": "They must follow queue changes.",
+      "evidenceAvailable": "FOUNDER_INPUT_ONLY",
+      "evidenceMissing": "Comprehension tests.",
+      "validationExperiment": "Test anonymous ticket signs.",
+      "priority": "MEDIUM"
+    }
+  ],
+  "validationRoadmap": {
+    "immediate": {
+      "action": "Interview receptionists about peak hours.",
+      "experimentTarget": "Collect 5 recent incidents."
+    },
+    "firstWeek": {
+      "action": "Pilot a manual queue.",
+      "experimentTarget": "Finish 2 shifts without a missed ticket."
+    },
+    "firstMonth": {
+      "action": "Offer a paid clinic trial.",
+      "experimentTarget": "Seek 1 signed pilot."
+    }
+  },
+  "aiVerdict": {
+    "recommendation": "Validate clinic willingness to pay before building.",
+    "reasoning": "A queue problem alone does not establish a paying buyer."
+  },
+  "limitations": [
+    "Only founder input is available. No local market research has been performed."
+  ]
+}

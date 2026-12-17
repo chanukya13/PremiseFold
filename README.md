@@ -2,11 +2,13 @@
 
 PremiseFold helps founders choose assumptions to validate before investing time and money. Eight ratings produce an explainable score. The fictional MediQueue demo gives **75.0/100** and **Promising but requires improvement**. The inputs are supplied by a founder. The score does not predict a probability of success.
 
-**Phase III adds PostgreSQL history to the working Spring Boot API.** Each evaluation saves the startup, score and eight original factor rows under a fresh UUID. Retrieving an old evaluation does not rerun the engine.
+**Phase IV adds optional Gemini analysis.** A separate POST uses a saved evaluation to request a critical business report. The original Java score remains authoritative. PostgreSQL stores one report per evaluation so revisiting a report consumes no additional model tokens. The automated tests use an HTTP stand-in. **Live Google verification is pending a private API key.**
 
-**Private development only.** Anyone reaching this backend can read or delete any saved evaluation. Use sample data. Keep the HTTP port private and never forward the database port. No authentication, AI service or frontend is included.
+**Private development only.** Anyone who can reach this API can read or delete saved evaluations and, when enabled, trigger billable generation. Keep port 8080 private. Do not forward PostgreSQL. Use fictional, non-confidential profiles. A generation request transmits the seven profile fields, ratings, weights, points, score, classification, rating source, limits of the assessment and methodology version to Google. Remove personal data before submitting a profile. There is no user authentication or frontend yet.
 
-[Database setup and SQL](docs/phase-3-database.md) · [Current API contract](docs/phase-2-api.md) · [Architecture and audit](docs/phase-3-architecture.md) · [Code walkthrough](docs/phase-3-code-explanation.md) · [Debugging](docs/phase-3-debugging-guide.md)
+[Phase IV setup and API](docs/phase-4-api.md) · [Audit and diagrams](docs/phase-4-architecture.md) · [AI concepts](docs/phase-4-ai-concepts.md) · [Code walkthrough](docs/phase-4-code-explanation.md) · [Debugging](docs/phase-4-debugging-guide.md) · [Quality review](docs/phase-4-quality.md)
+
+[Database setup and SQL](docs/phase-3-database.md) · [Core API](docs/phase-2-api.md) · [Persistence architecture](docs/phase-3-architecture.md) · [Database code](docs/phase-3-code-explanation.md) · [Database troubleshooting](docs/phase-3-debugging-guide.md)
 
 ## Open the existing project
 
@@ -80,6 +82,52 @@ SQL
 
 Expect 8, 100 and 75.0. For a restart check, stop only Spring with Ctrl+C in terminal 1, run `mvn spring-boot:run` again and repeat the GET with the same ID. The [full verification workflow](docs/phase-3-database.md#stop-and-resume-without-losing-data) also covers a database restart. When finished, stop Java and run `docker compose stop premisefold-db`. **Deleting the volume destroys its data.** A Codespace volume is local to that host and needs its own backup.
 
+## Try Gemini in Codespaces
+
+Scoring and history work with the default `GEMINI_ENABLED=false`. Existing Phase III users can keep their private database file. Flyway adds V2 on startup. The [complete setup](docs/phase-4-api.md) covers project-specific quotas and a hidden prompt for a shared or differently named Codespace.
+
+1. Create a key in [Google AI Studio](https://aistudio.google.com/apikey). Select the intended project and check that it has model access and quota. Never paste the key into chat, source, logs, screenshots or Postman.
+2. In [GitHub Codespaces secrets](https://github.com/settings/codespaces) create `GEMINI_API_KEY` with access only to PremiseFold. Stop and resume that Codespace. Opening another folder inside an unrelated Codespace does not change its repository permissions.
+3. Stop an old Spring process first. In terminal 1 run the commands below after completing the database setup above. Enable AI **after** sourcing the file. An existing `.env` is never overwritten.
+
+```bash
+cd /workspaces/PremiseFold
+set -a
+source .env
+set +a
+docker compose up -d --wait premisefold-db
+export GEMINI_ENABLED=true
+export GEMINI_MODEL=gemini-3.5-flash-lite
+export GEMINI_TIMEOUT_SECONDS=60
+export GEMINI_MAX_OUTPUT_TOKENS=6144
+mvn spring-boot:run
+```
+
+In terminal 2 use the saved `ID` from the MediQueue example above. The first POST may incur charges. A repeat returns the stored result. A GET only reads the database.
+
+```bash
+AI="http://127.0.0.1:8080/api/v1/validation/${ID:?First save an evaluation}/ai-analysis"
+curl -i -X POST "$AI"
+curl -fsS "$AI" | python3 -m json.tool
+```
+
+An illustrative subset of the response follows. The report includes separate opportunity, market, customer, competition and revenue analysis, SWOT, ranked risks, critiques of the eight ratings, unverified assumptions, a three-stage roadmap, a verdict and limitations. Critiques are tied to original ratings. Experiment targets are suggestions. The model can be wrong or miss local context and has no live research tools.
+
+```json
+{
+  "status": "COMPLETED",
+  "provider": "GEMINI",
+  "report": {
+    "aiVerdict": {
+      "recommendation": "Validate clinic willingness to pay before building.",
+      "reasoning": "A queue problem alone does not establish a paying buyer."
+    }
+  }
+}
+```
+
+[Optional smoke test](scripts/gemini-smoke.sh) creates a new fictional evaluation and requests one generation. Use `RUN_GEMINI_SMOKE=true GEMINI_ENABLED=true bash scripts/gemini-smoke.sh` only with the key configured in that shell and the running backend. It checks the returned sections, ratings, stored GET and original score. External calls are excluded from both default Maven commands. Never assume free access. Check [current limits](https://aistudio.google.com/rate-limit) and [pricing](https://ai.google.dev/gemini-api/docs/pricing) before a demo. The application limits new starts to five per minute per server instance and can make up to three provider attempts per generation. Avoid repeated fresh evaluations for the same demo.
+
 ## API endpoints
 
 | Method | Path | Purpose and success status |
@@ -89,11 +137,13 @@ Expect 8, 100 and 75.0. For a restart check, stop only Spring with Ctrl+C in ter
 | POST | `/api/v1/validation/evaluate` | Score and commit a new snapshot, 200 for API compatibility |
 | GET | `/api/v1/validation/{id}` | Stored result and original profile, 200 |
 | GET | `/api/v1/validation/history?page=0&size=10` | Summary page ordered by time and UUID descending, 200. Maximum size 50. |
-| DELETE | `/api/v1/validation/{id}` | Remove one result, its owned profile and factors, 204 with no body |
+| DELETE | `/api/v1/validation/{id}` | Remove one result, its owned profile, factors and AI report, 204 with no body |
+| POST | `/api/v1/validation/{id}/ai-analysis` | Generate with Gemini (201) or reuse (200) |
+| GET | `/api/v1/validation/{id}/ai-analysis` | Stored status and report (200), absent (404) |
 
 Send JSON with Content-Type application/json. Errors use status, error, message and fieldErrors. Invalid values return 400, missing resources 404, unsupported methods 405, conflicts 409, unsupported content types 415, unexpected internal errors 500 and temporary database outages 503. Check history before retrying an uncertain POST. There is no deduplication key.
 
-For Postman, import the [Phase III collection](docs/postman/PremiseFold-Phase-II.postman_collection.json) and [local environment](docs/postman/PremiseFold-Local.postman_environment.json). Select PremiseFold Local. Run the entire collection in order on a private server. It retains one fictional evaluation, captures evaluationId and deletes only a separately created disposable copy. See [private forwarding and Postman](docs/phase-2-api.md#postman-and-codespaces).
+For Postman, import the [Phase IV collection](docs/postman/PremiseFold-Phase-II.postman_collection.json) and [local environment](docs/postman/PremiseFold-Local.postman_environment.json). Select PremiseFold Local. Leave `aiMode=off` for the first run. See [the opt-in modes](docs/phase-4-api.md#postman). Run the entire collection in order on a private server. It retains one fictional evaluation, captures evaluationId and deletes only a separately created disposable copy. See [private forwarding and Postman](docs/phase-2-api.md#postman-and-codespaces).
 
 ## Testing
 
@@ -136,16 +186,19 @@ unset PF_TEST_PORT PF_TEST_PASSWORD
 
 The suite overrides both datasource and Flyway settings and creates a new randomly named schema on every test run. The native test server and schemas remain under the operator's control. Use only disposable test storage. There is no H2 or in-memory fallback. The rollback and conflict tests intentionally cause database warnings. Check the Surefire summary.
 
-### Verification results
+### Phase IV verification
 
-| Check | Observed outcome |
+These are separate runs of the same suite. A fixture exercises the real SDK on loopback. No synthetic provider is included in the application JAR.
+
+| Check | Observed result |
 | --- | --- |
-| Before migration | 78 tests passed. Original three endpoints returned 200 and the demo scored 75.0. |
-| [Core tests](src/test/java/com/premisefold/ScoringEngineTest.java) and [API tests](src/test/java/com/premisefold/ValidationApiTest.java) | Both clean Maven commands passed 97 tests each, 40 core and 57 API/persistence. Zero failures, errors or skips. |
-| Live app on PostgreSQL 17.12 | Both web launchers ran. SQL confirmed eight rows and 75.0. The same UUID survived independent restarts. An outage returned 503 while liveness stayed UP. Deletion left unrelated data untouched. |
-| Real failure injection | PostgreSQL rejected the last factor. All three counts were unchanged after rollback. A separate unique conflict produced 409. |
-| Postman via Newman | 22 requests, 65 assertions, zero failures. |
-| Environment limitations | The Compose model passed validation. A Docker daemon was inaccessible here. Live database checks used isolated native PostgreSQL. Docker startup, actual named volume retention, Testcontainers startup, the desktop Postman UI and the personal Codespace port proxy were not exercised. |
+| Pre-change audit | 97 passed. The stored MediQueue result had 8 rows, 100 total weight and a 75.0 score. It was unchanged after applying V2. |
+| Maven on Java 21 with isolated native PostgreSQL 17.12 | `mvn clean test` and `mvn clean verify` each passed 153 tests. 40 scoring, 57 existing API/persistence, 25 Gemini client and 31 AI workflow cases. Zero failures, errors or skips. |
+| Postman via Newman | Default mode 25 requests and 71 assertions. Disabled mode 26 and 73. Against an automated local provider stand-in 28 and 82. No failures. |
+| Restart check | PostgreSQL retained JSONB. Reloading after both server restarts with AI disabled returned the same report. No extra provider call. |
+| Pending | Live Gemini credentials, model access, actual quality, token usage and latency. The local verification host could validate Compose but had no Docker daemon. Personal Codespaces forwarding, Testcontainers startup here and Postman desktop were not tested. |
+
+The PostgreSQL, rollback and conflict verification from Phase III remains in [the persistence guide](docs/phase-3-database.md).
 
 ## Implementation and next phase
 
@@ -155,8 +208,9 @@ The suite overrides both datasource and Flyway settings and creates a new random
 | Phase II | Spring Boot 4.2.0, MVC, Tomcat, Jackson and Jakarta Validation with Apache BVal. Controllers bind JSON and delegate to a service. |
 | Phase III | [ValidationService](src/main/java/com/premisefold/service/ValidationService.java) coordinates scoring and a single transaction. [Persistence types](src/main/java/com/premisefold/persistence) keep JPA away from the domain. Spring Data and Hibernate use HikariCP, JDBC and PostgreSQL. |
 | Schema | [Flyway V1](src/main/resources/db/migration/V1__create_validation_schema.sql) creates startup_ideas, validation_results and evaluation_breakdowns on first start. Hibernate validates. Add new migrations for later changes. |
+| Phase IV | [Analysis service](src/main/java/com/premisefold/ai/AiAnalysisService.java), Google Gen AI Java SDK 2.10.0, OkHttp 4.12.0, Jackson, Jakarta Validation and PostgreSQL JSONB via [Flyway V2](src/main/resources/db/migration/V2__create_ai_analyses.sql). |
 
-The next phase can associate separate structured AI analysis with an evaluation UUID after the scoring transaction commits. It has not started. Public deployment requires identity and ownership controls for saved information first.
+Phase V can render the score immediately, request an optional report and recover its state after refresh. See the [frontend handoff](docs/phase-4-api.md#phase-v-handoff). Authentication, per-user ownership and abuse controls are prerequisites for public deployment.
 
 ## Input and scoring
 

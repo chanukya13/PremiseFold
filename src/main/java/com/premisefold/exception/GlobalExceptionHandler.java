@@ -1,5 +1,6 @@
 package com.premisefold.exception;
 
+import com.premisefold.ai.AnalysisFailure;
 import com.premisefold.dto.ApiErrorResponse;
 import jakarta.persistence.PersistenceException;
 import javax.sql.DataSource;
@@ -80,6 +81,15 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
         String field = failure.field().equals("name") ? "startupName" : failure.field();
         return response(HttpStatus.BAD_REQUEST, HttpHeaders.EMPTY, "Request validation failed.",
                 Map.of(safePath(field), failure.getMessage()));
+    }
+
+    @ExceptionHandler(AnalysisFailure.class)
+    public ResponseEntity<Object> analysis(AnalysisFailure failure) {
+        HttpHeaders headers = new HttpHeaders();
+        if (failure.kind() == AnalysisFailure.Kind.LIMITED) {
+            headers.set(HttpHeaders.RETRY_AFTER, "60");
+        }
+        return response(failure.status(), headers, failure.getMessage(), Map.of());
     }
 
     @ExceptionHandler(EvaluationNotFoundException.class)

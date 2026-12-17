@@ -58,7 +58,7 @@ public class ValidationController {
         service.delete(parseId(id));
     }
 
-    private static UUID parseId(String value) {
+    static UUID parseId(String value) {
         if (!value.matches("[0-9a-fA-F]{8}(-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12}")) {
             throw new InvalidInputException("id", "Supply a UUID in 8-4-4-4-12 format.");
         }
