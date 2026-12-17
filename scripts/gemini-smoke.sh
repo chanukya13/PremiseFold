@@ -12,7 +12,7 @@ import json, os, pathlib, time, urllib.request, urllib.error, uuid
 
 base = 'http://127.0.0.1:%d/api/v1/validation/' % int(os.getenv('PORT', '8080'))
 sample = pathlib.Path('src/test/resources/mediqueue.json').read_bytes()
-schema = json.loads(pathlib.Path('src/main/resources/prompts/startup-analysis-schema-v1.json').read_text())
+schema = json.loads(pathlib.Path('src/main/resources/prompts/startup-analysis-schema-v2.json').read_text())
 
 class NoRedirect(urllib.request.HTTPRedirectHandler):
     def redirect_request(self, *args):

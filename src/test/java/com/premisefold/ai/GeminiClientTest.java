@@ -76,12 +76,29 @@ class GeminiClientTest {
     }
 
     @ParameterizedTest
-    @CsvSource({"400,CONFIGURATION", "401,CREDENTIALS", "403,CREDENTIALS", "404,CONFIGURATION",
+    @CsvSource({"400,REQUEST_REJECTED", "401,CREDENTIALS", "403,CREDENTIALS", "404,MODEL_UNAVAILABLE",
             "408,TIMEOUT", "429,PROVIDER_LIMIT"})
     void permanentErrorsDoNotRetry(int code, Kind kind) {
         status = code;
         body = "{\"error\":{\"message\":\"PRIVATE\",\"status\":\"RESOURCE_EXHAUSTED\"}}";
         fails(kind);
+        assertEquals(1, calls.get());
+    }
+
+    @ParameterizedTest
+    @CsvSource({
+            "INVALID_ARGUMENT,A schema in GenerationConfig exceeds the maximum number of states for serving,SCHEMA_REJECTED",
+            "INVALID_ARGUMENT,Invalid responseJsonSchema,SCHEMA_REJECTED",
+            "FAILED_PRECONDITION,User location is not supported for the API use,REGION_UNAVAILABLE",
+            "FAILED_PRECONDITION,Free tier is not available for this project,PROJECT_PRECONDITION",
+            "INVALID_ARGUMENT,API key expired,CREDENTIALS",
+            "INVALID_ARGUMENT,Unsupported generation option,REQUEST_REJECTED"})
+    void providerRejectionsAreSpecificAndPrivate(String reason, String detail, Kind expected) {
+        status = 400;
+        body = """
+                {"error":{"code":400,"status":"%s","message":"%s PRIVATE"}}
+                """.formatted(reason, detail);
+        fails(expected);
         assertEquals(1, calls.get());
     }
 

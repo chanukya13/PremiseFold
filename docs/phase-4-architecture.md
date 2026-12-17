@@ -15,6 +15,10 @@ The private GitHub branch `phase-2-spring-boot` matched [ee461a4](https://github
 | Connections | ValidationController delegates to ValidationService. Its transactional find uses ValidationResultRepository with the idea and breakdown loaded. EvaluationMapper projects the saved values into StartupValidationResponse. We reuse that method rather than rescoring or exposing the entity to Google. |
 | Documentation | Kept the existing Java, Spring and PostgreSQL guides. Updated the API index, README, Postman environment and collection. |
 
+## Request compatibility
+
+Current attempts use [system instructions v2](../src/main/resources/prompts/startup-analysis-v2.txt) and [provider schema v2](../src/main/resources/prompts/startup-analysis-schema-v2.json). Google documents how [array counts and numerical bounds](https://ai.google.dev/gemini-api/docs/structured-output#simplifying-complex-schemas) can increase grammar size. The request keeps the original field names, types, choices and required sections. AiReport enforces list sizes and ReportValidator checks every rating against the saved evaluation. No schema migration or new scoring logic is required. The v1 trace below describes the earlier captured request.
+
 ## Overall application
 
 ```mermaid

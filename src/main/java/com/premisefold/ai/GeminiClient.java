@@ -17,6 +17,7 @@ import org.springframework.stereotype.Component;
 
 import java.io.InterruptedIOException;
 import java.util.List;
+import java.util.Locale;
 import java.util.concurrent.TimeUnit;
 import java.util.stream.Collectors;
 
@@ -56,10 +57,8 @@ public class GeminiClient {
         } catch (ApiException remote) {
             throw new AnalysisFailure(switch (remote.code()) {
                 case 401, 403 -> Kind.CREDENTIALS;
-                case 400 -> "API_KEY_INVALID".equals(remote.status())
-                        || String.valueOf(remote.message()).contains("API key not valid")
-                        ? Kind.CREDENTIALS : Kind.CONFIGURATION;
-                case 404 -> Kind.CONFIGURATION;
+                case 400 -> rejectedRequest(remote);
+                case 404 -> Kind.MODEL_UNAVAILABLE;
                 case 408, 504 -> Kind.TIMEOUT;
                 case 429 -> Kind.PROVIDER_LIMIT;
                 default -> Kind.UNAVAILABLE;
@@ -72,6 +71,25 @@ public class GeminiClient {
             }
             throw new AnalysisFailure(Kind.UNAVAILABLE);
         }
+    }
+
+    // Classify on the server only. Provider messages can echo private request data.
+    private static Kind rejectedRequest(ApiException remote) {
+        String message = String.valueOf(remote.message()).toLowerCase(Locale.ROOT);
+        if ("API_KEY_INVALID".equals(remote.status()) || message.contains("api key")
+                || message.contains("api_key_invalid")) {
+            return Kind.CREDENTIALS;
+        }
+        if (message.contains("user location is not supported") || message.contains("unsupported region")) {
+            return Kind.REGION_UNAVAILABLE;
+        }
+        if ("FAILED_PRECONDITION".equals(remote.status())) {
+            return Kind.PROJECT_PRECONDITION;
+        }
+        if (message.contains("schema") || message.contains("states for serving")) {
+            return Kind.SCHEMA_REJECTED;
+        }
+        return Kind.REQUEST_REJECTED;
     }
 
     private Client connect() {

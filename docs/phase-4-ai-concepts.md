@@ -22,7 +22,7 @@ Imagine the founder rates willingness to pay at seven. Java gives this 10.5 poin
 
 | Concept | Meaning and purpose | Project decision |
 | --- | --- | --- |
-| System instructions | Higher-priority directions set the task, content boundaries and output style. | The versioned [template](../src/main/resources/prompts/startup-analysis-v1.txt) asks for a skeptical review. It never interpolates a founder's instructions. |
+| System instructions | Higher-priority directions set the task, content boundaries and output style. | The versioned [template](../src/main/resources/prompts/startup-analysis-v2.txt) asks for a skeptical review. It never interpolates a founder's instructions. |
 | User prompt | Data supplied for this particular request. | StartupAnalysisPrompt.build creates one user-role JSON string containing the profile, scoring snapshot and an explicit missing-evidence marker. |
 | Prompt engineering | Design and test directions and examples that elicit the intended work. | Ask about payer versus end user, indirect alternatives, adoption and measurable experiments. Bump the template version when meaning changes. |
 | Context window | The model can consider a finite amount of information at a time. More text also consumes budget. | Send only one saved evaluation, not the database history, server logs or conversations. The existing request DTO limits each founder field. |
@@ -30,7 +30,7 @@ Imagine the founder rates willingness to pay at seven. Java gives this 10.5 poin
 | Output tokens | Generated pieces of text. Some models also report internal thinking usage. | Bound generation with maxOutputTokens, store candidate and thinking counts separately, and reject MAX_TOKENS finishes. |
 | Temperature | A sampling control that changes the distribution used for the next token, when supported. | The client deliberately leaves it unset. Adjusting sampling would not make a score authoritative or guarantee reproducibility. |
 | Structured output | Constrained generation asks the model to emit data in a machine-readable shape. | GenerateContentConfig sets application/json and a JSON schema. This reduces parsing ambiguity while local validation remains necessary. |
-| JSON Schema | A contract enumerates properties, required values, allowed types, array lengths and choices. | The [v1 contract](../src/main/resources/prompts/startup-analysis-schema-v1.json) requires 13 sections and eight critiques. It cannot by itself compare the ratings to a stored profile. |
+| JSON Schema | A contract lists properties, required fields, types and choices. A provider can reject a very complex contract. | The [v2 contract](../src/main/resources/prompts/startup-analysis-schema-v2.json) requires thirteen sections. Local Java validation enforces array lengths and compares all eight critiques with the stored ratings. |
 
 ## Trust and quality
 

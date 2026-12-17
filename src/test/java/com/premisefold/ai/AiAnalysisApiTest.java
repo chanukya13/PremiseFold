@@ -57,6 +57,7 @@ class AiAnalysisApiTest {
     private static String sample;
     private static String fixture;
     private static volatile String answer;
+    private static volatile boolean rejectSchema;
     private static volatile String path;
     private static volatile JsonNode wire;
     private static volatile CountDownLatch entered;
@@ -125,9 +126,14 @@ class AiAnalysisApiTest {
                     {"candidates":[{"finishReason":"STOP","content":{"role":"model","parts":[{"text":%s}]}}],
                      "usageMetadata":{"promptTokenCount":111,"candidatesTokenCount":222,"thoughtsTokenCount":12}}
                     """.formatted(json.writeValueAsString(answer));
+            if (rejectSchema) {
+                body = """
+                        {"error":{"status":"INVALID_ARGUMENT","code":400,"message":"PRIVATE schema exceeds state limit"}}
+                        """;
+            }
             byte[] bytes = body.getBytes(StandardCharsets.UTF_8);
             exchange.getResponseHeaders().set("Content-Type", "application/json");
-            exchange.sendResponseHeaders(200, bytes.length);
+            exchange.sendResponseHeaders(rejectSchema ? 400 : 200, bytes.length);
             exchange.getResponseBody().write(bytes);
         }
     }
@@ -137,6 +143,7 @@ class AiAnalysisApiTest {
         reset(limit);
         calls.set(0);
         answer = fixture;
+        rejectSchema = false;
         entered = new CountDownLatch(1);
         release = new CountDownLatch(0);
     }
@@ -221,7 +228,15 @@ class AiAnalysisApiTest {
         var config = wire.get("generationConfig");
         assertEquals("application/json", config.get("responseMimeType").stringValue());
         assertEquals(6144, config.get("maxOutputTokens").intValue());
-        assertEquals(13, config.at("/responseJsonSchema/required").size());
+        var schema = config.get("responseJsonSchema");
+        assertEquals(13, schema.get("required").size());
+        assertEquals(json.readTree(resource("prompts/startup-analysis-schema-v2.json")), schema);
+        for (String keyword : List.of("minItems", "maxItems", "minimum", "maximum")) {
+            assertFalse(schema.toString().contains("\"" + keyword + "\""));
+        }
+        assertTrue(system.contains("three to seven"));
+        assertTrue(system.contains("three to five"));
+        assertTrue(system.contains("one to three"));
     }
 
     @Test
@@ -275,6 +290,32 @@ class AiAnalysisApiTest {
         var complete = send(post(route), 201);
         assertNotEquals(failed.get("attemptId"), complete.get("attemptId"));
         assertEquals("COMPLETED", complete.get("status").stringValue());
+        assertEquals(2, calls.get());
+    }
+
+    @Test
+    void aRejectedSchemaIsSafeToInspectAndRetryOnTheSameEvaluation() throws Exception {
+        var saved = save(sample);
+        String route = url(saved);
+        rejectSchema = true;
+        var error = send(post(route), 503);
+        assertFalse(error.toString().contains("PRIVATE"));
+        var failed = send(get(route), 200);
+        assertEquals("FAILED", failed.get("status").stringValue());
+        assertEquals("SCHEMA_REJECTED", failed.get("errorCode").stringValue());
+        assertTrue(failed.get("report").isNull());
+        assertFalse(failed.toString().contains("PRIVATE"));
+        assertEquals(1, calls.get());
+        rejectSchema = false;
+        var created = send(post(route), 201);
+        assertEquals("COMPLETED", created.get("status").stringValue());
+        assertNotEquals(failed.get("attemptId"), created.get("attemptId"));
+        assertEquals("startup-analysis-v2", created.get("promptVersion").stringValue());
+        assertEquals("startup-analysis-schema-v2", created.get("schemaVersion").stringValue());
+        assertTrue(created.get("errorCode").isNull());
+        assertEquals(saved, send(get(ROOT + saved.get("id").stringValue()), 200));
+        assertEquals(created, send(get(route), 200));
+        assertEquals(created, send(post(route), 200));
         assertEquals(2, calls.get());
     }
 
@@ -334,7 +375,8 @@ class AiAnalysisApiTest {
     @ParameterizedTest
     @ValueSource(strings = {"missing", "null", "unknown", "blank", "oversize", "numeric",
             "duplicate", "wrongRating", "badEnum", "empty", "markup", "trailing", "extraScore", "short",
-            "notArray", "statistic", "noTarget", "badNested", "extraKey", "decimal", "repeatedKey"})
+            "notArray", "statistic", "noTarget", "badNested", "extraKey", "decimal", "repeatedKey",
+            "shortCritique", "tooManyRisks", "tooFewAssumptions", "tooManyLimits", "tooManyStrengths"})
     void rejectsInvalidReports(String defect) throws Exception {
         var report = (ObjectNode) json.readTree(fixture);
         var critique = (ObjectNode) report.at("/scoringCritique/0");
@@ -352,6 +394,17 @@ class AiAnalysisApiTest {
             case "markup" -> report.put("problemAnalysis", "<script>test</script>");
             case "extraScore" -> report.put("score", 100);
             case "short" -> report.putArray("risks").add(json.readTree(fixture).at("/risks/0"));
+            case "shortCritique" -> report.withArray("scoringCritique").remove(7);
+            case "tooManyRisks" -> {
+                var risks = report.withArray("risks");
+                while (risks.size() < 8) {
+                    risks.add(risks.get(0));
+                }
+            }
+            case "tooFewAssumptions" -> report.putArray("assumptions").add(json.readTree(fixture).at("/assumptions/0"));
+            case "tooManyLimits" -> report.putArray("limitations").add("A").add("B").add("C").add("D");
+            case "tooManyStrengths" -> ((ObjectNode) report.get("swotAnalysis"))
+                    .putArray("strengths").add("A").add("B").add("C").add("D");
             case "notArray" -> report.put("risks", "high");
             case "statistic" -> report.put("marketAnalysis", "Nine percent growth.");
             case "noTarget" -> ((ObjectNode) report.at("/validationRoadmap/firstWeek")).put("experimentTarget", "Win");
@@ -389,5 +442,28 @@ class AiAnalysisApiTest {
             assertEquals("NOT_PROVIDED", data.get("independentEvidence").stringValue());
         }
         assertEquals(0, calls.get());
+    }
+
+    @Test
+    void retriesLegacyConfigurationFailureWithoutRecreatingTheEvaluation() throws Exception {
+        var saved = save(sample);
+        String route = url(saved);
+        UUID id = UUID.fromString(saved.get("id").stringValue());
+        UUID oldAttempt = UUID.randomUUID();
+        sql.update("""
+                insert into ai_analyses (validation_result_id, attempt_id, revision, status, provider,
+                    model_name, prompt_version, schema_version, created_at, finished_at, processing_duration_ms, error_code)
+                values (?, ?, 1, 'FAILED', 'GEMINI', 'gemini-3.5-flash-lite', 'startup-analysis-v1',
+                    'startup-analysis-schema-v1', now() - interval '2 seconds', now(), 2000, 'CONFIGURATION')
+                """, id, oldAttempt);
+        assertEquals("CONFIGURATION", send(get(route), 200).get("errorCode").stringValue());
+        assertEquals(0, calls.get());
+        var result = send(post(route), 201);
+        assertEquals("COMPLETED", result.get("status").stringValue());
+        assertNotEquals(oldAttempt.toString(), result.get("attemptId").stringValue());
+        assertEquals("startup-analysis-schema-v2", result.get("schemaVersion").stringValue());
+        assertEquals(saved, send(get(ROOT + id), 200));
+        assertEquals(result, send(get(route), 200));
+        assertEquals(1, calls.get());
     }
 }

@@ -12,6 +12,17 @@ Start with an existing fictional evaluation. Capture its UUID, the HTTP status, 
 4. For a safe reproduction with no paid calls, run `mvn -Dtest=GeminiClientTest test` or `mvn -Dtest=AiAnalysisApiTest test`. The second uses PostgreSQL. Breakpoints in the SDK adapter work against the loopback provider.
 5. After a fix, use the targeted test, then `mvn clean verify`. Only the explicit live smoke test verifies access to Google. Local tests cannot tell you whether the intended Google project has quota.
 
+## Retry a saved v1 configuration failure
+
+A GET showing FAILED with errorCode CONFIGURATION and a v1 prompt is a historical result. That version grouped several provider HTTP 400 responses and HTTP 404 under one label. The old record cannot identify the exact rejection. A stored attempt had already passed the initial local settings check. Empty usage fields do not establish the billing outcome.
+
+1. In the same terminal that started Spring, stop the server with Ctrl+C. Keep the shell open so its exported variables survive. Confirm the working folder is /workspaces/PremiseFold, the branch is phase-2-spring-boot and the working tree is clean. Run `git pull --ff-only origin phase-2-spring-boot`.
+2. Use `test -n "${GEMINI_API_KEY:-}" && echo present` to check for a value without printing it. For an empty value use the [hidden prompt](phase-4-api.md#choose-a-model-and-protect-the-key). Keep the original database and evaluation. Run `mvn spring-boot:run` and wait for startup.
+3. Only if you intend to make a potentially billable request, use the existing ID in [the POST command](phase-4-api.md#generate-or-read) once. Never paste the key into curl. GET alone cannot start a retry. A fresh attempt gets a new attemptId and the v2 resources. A completed result is reused.
+4. Check the POST status and a GET on the same URL. A 201 and COMPLETED indicate a newly saved report. For a failure, review the code below. An unchanged attemptId means no new attempt was saved. Check the POST response and server version before doing anything else.
+
+The test `retriesLegacyConfigurationFailureWithoutRecreatingTheEvaluation` reproduces the old database state on isolated PostgreSQL with the local SDK stand-in. The stand-in does not establish which requests Google accepts for a particular project.
+
 ## Failure map
 
 Symptoms below are examples. Error text intentionally omits provider bodies. Check the stored errorCode on a reserved attempt. Configuration failures before the reservation have no new row.
@@ -24,7 +35,11 @@ Symptoms below are examples. Error text intentionally omits provider bodies. Che
 | 401 from a private forwarded URL | The Codespaces proxy can reject the caller before Java. Compare with curl on loopback. | Use the signed-in private proxy or terminal. Confirm a breakpoint in the controller is hit. Do not make the port public. |
 | Google 403, API 503 | The credential lacks permission or project access. Compare GeminiClient's code switch and the Google project settings. | Check project, region eligibility and approved key restrictions. Re-test with a permitted key. Do not disable protections to work around denial. |
 | 503 CONFIGURATION before HTTP | Settings reject path characters, non-numeric limits, bad ranges or a malformed key. | Use a bare supported model ID, 60 seconds and 6144 tokens. Re-run `rejectsUnsafeConfiguration`. |
-| Provider 404 or 400 | The model ID is unavailable, retired or incompatible with this structured request. Inspect modelName and generationConfig keys only. | Recheck Google's model page and schema subset. Verify the wire test, then check one live response. |
+| MODEL_UNAVAILABLE | Gemini returned HTTP 404 on the generation call. | Verify the model identifier, API version, operation and model access in the same project. A missing local evaluation returns 404 before this call. |
+| REGION_UNAVAILABLE | A Google 400 described an unsupported location. | Check [regional availability](https://ai.google.dev/gemini-api/docs/available-regions) for the server as well as project eligibility. |
+| PROJECT_PRECONDITION | Google reported FAILED_PRECONDITION. | Review the selected project, eligibility and any setup requirements in AI Studio. This code alone does not establish a payment requirement. |
+| SCHEMA_REJECTED | A provider 400 referred to the schema or the number of output states. | Verify that the new attempt uses startup-analysis-schema-v2. Reproduce with the wire test and check [Google's schema limits](https://ai.google.dev/gemini-api/docs/structured-output#simplifying-complex-schemas). |
+| REQUEST_REJECTED | Other HTTP 400 from the provider. | Inspect supported parameters, API version and the provider console privately. Do not publish headers or raw logs. |
 | Maven cannot resolve google-genai | Wrong artifact, unavailable repository or temporary TLS issue. Inspect the first Maven cause and the POM. | Run `mvn -U test-compile` with trusted repository settings. Verify `mvn dependency:tree -Dincludes=com.google.genai:google-genai`. Do not disable TLS verification. |
 | Mockito cannot initialize MockMaker | Runtime self-attachment is restricted on some hosts. | Use the Maven Surefire configuration that loads the managed Mockito agent at JVM startup. Re-run AiAnalysisApiTest. |
 | API 429 LIMITED | GenerationLimit has recorded five starts in this process during a rolling minute. | Wait the advertised minute and use GET in the meantime. Verify a rejected attempt left no new row. |
