@@ -1,0 +1,51 @@
+#!/usr/bin/env bash
+# Run from a trusted checkout with the private Bash assignments in the project .env.
+set +x
+set -eo pipefail
+cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.."
+
+fail() {
+  printf '%s\n' "$1" >&2
+  exit 1
+}
+
+if (( $# > 1 )) || [[ -n "${1:-}" && "$1" != --gemini ]]; then
+  fail 'Usage: bash scripts/start-local.sh [--gemini]'
+fi
+
+# Keep the requested port and existing shell secrets if .env contains blank defaults.
+requested_port=${PORT:-}
+previous_password=${DB_PASSWORD:-}
+previous_key=${GEMINI_API_KEY:-}
+if [[ -f .env ]]; then
+  set -a
+  source ./.env
+  set +a
+fi
+export DB_PASSWORD="${DB_PASSWORD:-$previous_password}"
+export PORT="${requested_port:-${PORT:-8080}}"
+export GEMINI_ENABLED=false
+[[ "$DB_PASSWORD" =~ [^[:space:]] ]] ||
+  fail 'Missing DB_PASSWORD. Restore the original private .env or set the existing database password in this shell. No database changes made.'
+if [[ ! "$PORT" =~ ^[1-9][0-9]{0,4}$ ]] || (( PORT > 65535 )); then
+  fail 'Invalid HTTP port.'
+fi
+if (exec 3<>"/dev/tcp/127.0.0.1/$PORT") 2>/dev/null; then
+  fail "Port $PORT is busy. Check the running terminal before starting another server."
+fi
+
+echo "Database password loaded. Checking PostgreSQL."
+docker compose up -d --wait premisefold-db
+
+if [[ "${1:-}" == --gemini ]]; then
+  GEMINI_API_KEY="${previous_key:-${GEMINI_API_KEY:-}}"
+  if [[ -z "$GEMINI_API_KEY" && -t 0 ]]; then
+    read -rs -p 'Gemini key (hidden): ' GEMINI_API_KEY
+    echo
+  fi
+  [[ "$GEMINI_API_KEY" =~ [^[:space:]] ]] || fail 'Missing Gemini key. Omit --gemini to use scoring only.'
+  export GEMINI_API_KEY GEMINI_ENABLED=true
+fi
+
+echo "Starting PremiseFold on port $PORT. Gemini enabled = $GEMINI_ENABLED"
+exec mvn spring-boot:run

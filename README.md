@@ -24,6 +24,21 @@ This release continues on **phase-2-spring-boot**. If the status is clean and yo
 
 ## Start the database and API
 
+### Restart in a fresh Codespaces terminal
+
+When you already have the original private `.env`, the [local launcher](scripts/start-local.sh) handles the database and Java environment in one process. Use your own trusted file containing Bash assignments. The launcher sources it, which means the shell executes its contents. Keep the file private and out of Git.
+
+```bash
+cd /workspaces/PremiseFold
+PORT=8081 bash scripts/start-local.sh --gemini
+```
+
+This uses port 8081 so it can run when 8080 is occupied. Keep the terminal running. If asked, enter the key at the hidden prompt. You can omit `--gemini` to test scoring and database access alone. Starting the server never submits an idea for AI analysis.
+
+In another terminal use `curl -fsS http://127.0.0.1:8081/api/v1/health` and look for UP. Use 8081 for every request to this instance. The manual examples below use 8080.
+
+If you see **Missing DB_PASSWORD**, restore the original local `.env` or provide the existing password through a private environment variable. A new password in a file cannot change the password of a previously initialized PostgreSQL role. Preserve the volume and your existing evaluations. See the [startup checks](docs/phase-3-debugging-guide.md#fresh-terminal-checks).
+
 Use Java 21, Maven, Docker Engine and Docker Compose v2 with `--wait` support. These Bash examples use OpenSSL for initial secret generation and Python 3 for reading a JSON ID. The first run needs network access to download the image and Maven dependencies. Check `mvn -version`, `docker info` and `docker compose version` first.
 
 ### Terminal 1

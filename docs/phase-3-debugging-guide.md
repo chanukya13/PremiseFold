@@ -2,6 +2,21 @@
 
 The fastest way to find a problem is to identify the last successful step. Work on fictional data in a private development environment. Keep credentials, full connection settings and founder input out of screenshots. The examples below are representative errors unless a result is explicitly described as observed.
 
+## Fresh terminal checks
+
+[The local launcher](../scripts/start-local.sh) is optional. A new Bash terminal does not inherit variables from a different running terminal. Docker Compose reading a private file does not make those settings visible to a separate Maven process. The launcher's shell exports them directly to the process it starts.
+
+| Script lines | What happens |
+| --- | --- |
+| 1–14 | Bash disables tracing, stops on a failure, moves to the project root and checks the optional flag. Run it as a separate script so a failure leaves your own terminal open. |
+| 16–27 | Save any requested port and credentials. Load trusted assignments from the private file, if present. Export the database password explicitly. A nonempty file password takes precedence over an inherited password. The requested HTTP port takes precedence over the file setting. |
+| 28–35 | Reject a missing or blank password before contacting Docker. Validate the port number and check the local TCP listener. If the port is busy, locate the previous server in the terminal list. The script never stops a process. |
+| 37–38 | Wait for the existing Compose database service to become healthy. This checks readiness. A login error may still indicate an incorrect password for an existing volume. |
+| 40–48 | With the Gemini flag, reuse an inherited key, fall back to the private file value or ask in a terminal with input echo disabled. The key is never a command argument. If the variable was only set by this prompt, it disappears when the launcher stops. |
+| 50–51 | Replace the launcher with Maven in the same environment. Spring uses the password from that process. A successful startup and a health check confirm the server is listening. |
+
+If a private file is missing in a new checkout, first check the original Codespace and project path. A safe presence check is `test -s .env && echo "Private file found"`. Do not print the file, paste credentials into chat or reset a volume to address a missing environment variable.
+
 ## Triage in Codespaces
 
 First check that the terminal and Explorer point at the correct checkout. Use **File → Open Folder** at `/workspaces/PremiseFold` if the Explorer still shows codespaces-blank. Keep any local edits.
