@@ -1,10 +1,10 @@
-# PremiseFold HTTP API · v1
+# PremiseFold HTTP API · v1 · Phase III
 
-A founder supplies a startup profile and eight self-ratings. The service returns a repeatable, explainable assessment. Data lives only for the request. No API key, database or external AI service is used. The examples below are fictional.
+A founder supplies a startup profile and eight self-ratings. The service returns a repeatable, explainable assessment. Each successful POST stores a private evaluation in PostgreSQL. There is no user authentication or ownership check. Restrict access to the developer. The examples below are fictional.
 
 ## Connect
 
-In the project root run `mvn spring-boot:run`. Leave that terminal open. In another Bash terminal at the project root set the base URL once.
+Start [PostgreSQL and export the environment](phase-3-database.md#terminal-1). In the project root run `mvn spring-boot:run`. Leave that terminal open. In another Bash terminal at the project root set the base URL once.
 
 ```bash
 BASE=http://127.0.0.1:8080
@@ -16,7 +16,7 @@ The URL version covers the public contract. The separate `methodologyVersion` id
 
 ## GET /api/v1/health
 
-Checks that the web process can serve JSON. A successful response is HTTP 200. No credentials, machine details or dependency reports are included. An unsupported POST returns 405. A mistyped path returns 404.
+Checks that the web process can serve JSON. A successful response is HTTP 200. It does not probe the database. During an observed database outage health still returned 200 while a saved evaluation returned 503. A successful history query exercises the database. An unsupported POST returns 405. A mistyped path returns 404.
 
 ```bash
 curl -i -H 'Accept: application/json' "$BASE/api/v1/health"
@@ -76,7 +76,7 @@ The first factor contributes up to 20 points. A 9 earns 18. Weights are percenta
 
 ## POST /api/v1/validation/evaluate
 
-Computes one evaluation synchronously. HTTP 200 returns the result. The API creates no stored resource. Validation and parsing failures return 400. An unsupported content type returns 415. A GET on this route returns 405 with an `Allow` header.
+Computes and saves a new evaluation synchronously. HTTP 200 retains Phase II compatibility. Each successful submission gets a new UUID, even when the name and ratings are identical. A retry after an uncertain network result may create another snapshot. Check history first. Validation and parsing failures return 400. An unsupported content type returns 415. A GET on this route returns 405 with an `Allow` header.
 
 ### Request
 
@@ -115,18 +115,33 @@ The [exact test fixture](../src/test/resources/mediqueue.json) includes the indu
 
 String lengths follow Java string length in UTF-16 code units. Omitted, null, blank or whitespace-only required fields fail validation. Unknown fields, duplicate keys, additional JSON documents and non-finite input are invalid. Rejected values are never replaced with defaults.
 
+### Save and capture the ID
+
+Use Bash, curl and Python 3 for these examples. Keep all commands in the same terminal. The command sets ROOT and ID and prints the response. The initial BASE assignment is in [Connect](#connect). Check that the command succeeds before continuing.
+
 ```bash
-curl -i -H 'Accept: application/json' -H 'Content-Type: application/json' \
-  --data-binary @src/test/resources/mediqueue.json "$BASE/api/v1/validation/evaluate"
+ROOT="$BASE/api/v1/validation"
+example=$(curl -fsS -H 'Content-Type: application/json' \
+  --data-binary @src/test/resources/mediqueue.json "$ROOT/evaluate") &&
+ID=$(printf '%s' "$example" | python3 -c 'import json,sys,uuid; print(uuid.UUID(json.load(sys.stdin)["id"]))') &&
+printf '%s\n' "$example" "$ID"
 ```
 
 ### Successful response
 
-The following object was captured from the running service and formatted for readability.
+This example came from a live request to the isolated verification server. Use your own ID and timestamp.
 
 ```json
 {
+  "id": "f6de635d-d235-4bc3-bd52-3ae57ccfabb3",
+  "createdAt": "2026-12-17T05:09:08.751969Z",
   "startupName": "MediQueue",
+  "problem": "Patients experience long waiting times at clinics.",
+  "solution": "A digital appointment booking and queue management platform.",
+  "targetCustomers": "Small and medium-sized clinics",
+  "country": "India",
+  "industry": "Healthcare software",
+  "revenueModel": "Monthly subscription paid by clinics.",
   "score": 75.0,
   "classification": "Promising but requires improvement",
   "breakdown": [
@@ -147,7 +162,81 @@ The following object was captured from the running service and formatted for rea
 }
 ```
 
-Each breakdown row contains the stable input key, a display label, the founder's rating, the maximum point weight and the earned points. The two extreme keys rank raw ratings. The category is a display string. Keep the source and limitations visible alongside the score in future screens.
+The existing fields retain their types and meanings. New fields are the UUID `id`, UTC ISO 8601 `createdAt`, and the original problem, solution, targetCustomers, country, industry and revenueModel. The startup name stays at the top level. The original full classification string stays intact. Render each row's key, label, whole rating, maximum weight and earned points in order. Display the unverified source and limitations alongside the score. Never treat a self-rating as independent evidence.
+
+## GET /api/v1/validation/{id}
+
+Supply a canonical 8-4-4-4-12 UUID from the POST. No body is needed. HTTP 200 returns the [same full response](#successful-response), including the stored breakdown and methodology. Invalid UUIDs return 400 with `fieldErrors.id`. A valid UUID with no matching snapshot returns 404. Fetching does not rescore.
+
+```bash
+curl -i -H 'Accept: application/json' "$ROOT/$ID"
+```
+
+## GET /api/v1/validation/history
+
+Pass optional `page` (zero-based integer, default 0) and `size` (1 through 50, default 10) in the query string. No body is needed. The offset must fit a signed 32-bit integer. Sort order is creation instant descending, then UUID descending. Use HTTP 200, including empty pages with an empty items array. Invalid ranges or nonnumeric values produce 400 with the affected field. Pagination metadata describes the matching dataset. Page contents can shift between requests if another evaluation arrives.
+
+```bash
+curl -i -H 'Accept: application/json' "$ROOT/history?page=0&size=1"
+```
+
+The first page in an isolated run with one saved evaluation was as follows.
+
+```json
+{
+  "items": [
+    {
+      "id": "f6de635d-d235-4bc3-bd52-3ae57ccfabb3",
+      "startupName": "MediQueue",
+      "score": 75.0,
+      "classification": "Promising but requires improvement",
+      "createdAt": "2026-12-17T05:09:08.751969Z"
+    }
+  ],
+  "page": 0,
+  "size": 1,
+  "totalElements": 1,
+  "totalPages": 1
+}
+```
+
+The summary contains no profile descriptions or breakdown. Use its ID to request full details.
+
+## DELETE /api/v1/validation/{id}
+
+This destructive operation removes a result, its factors and its exclusive startup snapshot. No body is required. Success returns 204 with an empty body. Do not parse JSON for a 204. Invalid IDs return 400. A missing or already deleted UUID returns 404. Never use a real evaluation as a deletion test.
+
+The following block creates a separate disposable record and checks that its ID differs from the first. The last two GETs should produce 404 and 200 respectively. The first evaluation is retained.
+
+```bash
+copy=$(curl -fsS -H 'Content-Type: application/json' \
+  --data-binary @src/test/resources/mediqueue.json "$ROOT/evaluate") &&
+DISPOSABLE=$(printf '%s' "$copy" | python3 -c 'import json,sys,uuid; print(uuid.UUID(json.load(sys.stdin)["id"]))') &&
+test -n "$ID" && test "$DISPOSABLE" != "$ID" &&
+curl -i -X DELETE "$ROOT/$DISPOSABLE"
+curl -i "$ROOT/$DISPOSABLE"
+curl -i "$ROOT/$ID"
+```
+
+### Invalid identifiers and pagination
+
+```bash
+curl -i "$ROOT/invalid-id"
+curl -i "$ROOT/history?page=-1&size=10"
+curl -i "$ROOT/history?page=0&size=51"
+```
+
+Example for a deleted evaluation
+
+```json
+{"status":404,"error":"Not Found","message":"Saved evaluation not found.","fieldErrors":{}}
+```
+
+Example for an oversized page
+
+```json
+{"status":400,"error":"Bad Request","message":"Request validation failed.","fieldErrors":{"size":"Choose a size from 1 to 50."}}
+```
 
 ## Error contract
 
@@ -202,6 +291,9 @@ curl -i -H 'Content-Type: application/json' --data-binary '{"startupName":' \
 | `GET /api/v1/absent` | 404 | Check the path and version. |
 | `GET /api/v1/validation/evaluate` | 405 | Use POST. |
 | Nonempty JSON submitted as plain text or without a media type | 415 | Send `Content-Type: application/json`. |
+| Stored key or reference conflict | 409 | The operation conflicts with stored data. Repeated startup names are allowed. |
+| Storage connection unavailable | 503 | Storage is temporarily unavailable. Check PostgreSQL before retrying a read. |
+| Unexpected persistence failure | 500 | Unable to complete the storage operation. Check private logs. |
 | Unexpected implementation failure | 500 | Generic error with empty field details. Investigate server logs. |
 
 ```bash
@@ -210,7 +302,18 @@ curl -i "$BASE/api/v1/validation/evaluate"
 curl -i -H 'Content-Type: text/plain' --data '{}' "$BASE/api/v1/validation/evaluate"
 ```
 
-The 500 contract is verified through an isolated test failure. Production code contains no failure-triggering route.
+The 500 contract was verified with both an isolated service failure and a real test-only database check violation. A stopped PostgreSQL process returned the following 503 body. A write can fail after a network interruption without a definitive client-side outcome. Avoid blind retries.
+
+```json
+{
+  "status": 503,
+  "error": "Service Unavailable",
+  "message": "Storage is temporarily unavailable.",
+  "fieldErrors": {}
+}
+```
+
+Example for an unexpected programming error
 
 ```json
 {
@@ -223,8 +326,8 @@ The 500 contract is verified through an isolated test failure. Production code c
 
 ## Postman and Codespaces
 
-1. Import [the collection](postman/PremiseFold-Phase-II.postman_collection.json) and [the local environment](postman/PremiseFold-Local.postman_environment.json). Select **PremiseFold Local**. The only environment value is `baseUrl`, with no trailing slash.
-2. Start with **Health check**, press **Send** and inspect the status, time, JSON and test results. Then run the criteria and MediQueue requests. The collection also checks expected failures. The invalid cases succeed as tests when their response matches the expected error.
+1. Import [the collection](postman/PremiseFold-Phase-II.postman_collection.json) and [the local environment](postman/PremiseFold-Local.postman_environment.json). Select **PremiseFold Local**. The imported Phase III collection keeps its previous filename. Set `baseUrl` with no trailing slash and leave `evaluationId` empty until the first successful POST.
+2. Start with **Health check**, press **Send** and inspect the status, time, JSON and test results. Then run the criteria and MediQueue requests. Run the full collection in order. It saves the main evaluationId, checks history, creates a second disposable copy and deletes only that copy using a run-local ID. The original remains in history after the run. To exercise deletion, use the collection runner. The collection also checks expected failures. The invalid cases succeed as tests when their response matches the expected error.
 3. In Codespaces, curl inside the same machine works directly with the loopback address. For a browser open the **Ports** tab, choose **Forward a Port** if 8080 is absent, enter the running port, keep **Visibility** set to **Private** and copy the forwarded address. No public access is required.
 4. On a desktop with local port forwarding, use the actual forwarded localhost port. For a remote Postman client, use the forwarded HTTPS origin as `baseUrl` only when authorized. GitHub's private port proxy requires authentication outside the signed-in browser. Follow [GitHub's private port instructions](https://docs.github.com/en/codespaces/developing-in-a-codespace/forwarding-ports-in-your-codespace#using-postman-to-access-a-forwarded-port) for the `X-GitHub-Token` header. Limit it to the verified private forwarded host and keep it in a local secret store. Never save a token to this collection, the shared environment or Git. The Codespaces session token changes after restart. When in doubt use the Codespaces terminal.
 5. Use a future frontend on the same origin or plan explicit cross-origin rules in a later phase. There is no broad CORS policy or end-user authentication in this version.

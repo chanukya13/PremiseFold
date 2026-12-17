@@ -5,6 +5,7 @@ import com.premisefold.dto.EvaluationCriteriaResponse;
 import com.premisefold.enums.EvaluationFactor;
 import com.premisefold.enums.ValidationCategory;
 import com.premisefold.exception.GlobalExceptionHandler;
+import com.premisefold.persistence.ValidationResultRepository;
 import com.premisefold.service.ScoringEngine;
 import com.premisefold.service.ValidationService;
 import org.junit.jupiter.api.AfterAll;
@@ -16,6 +17,8 @@ import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.boot.SpringApplication;
 import org.springframework.boot.test.context.assertj.AssertableWebApplicationContext;
 import org.springframework.http.MediaType;
+import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.RequestBuilder;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
@@ -25,9 +28,13 @@ import tools.jackson.databind.ObjectMapper;
 import tools.jackson.databind.node.ObjectNode;
 
 import java.io.IOException;
+import java.time.Instant;
+import java.util.Comparator;
 import java.util.List;
+import java.util.UUID;
 
 import static org.junit.jupiter.api.Assertions.*;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
@@ -36,6 +43,9 @@ class ValidationApiTest {
     private static final String CRITERIA = "/api/v1/validation/criteria";
     private static final String EVALUATE = "/api/v1/validation/evaluate";
     private static AssertableWebApplicationContext context;
+    private static final TestDatabase database = new TestDatabase();
+    private static ValidationResultRepository repository;
+    private static JdbcTemplate jdbc;
     private static MockMvc mvc;
     private static ObjectMapper json;
     private static ObjectNode sample;
@@ -43,9 +53,10 @@ class ValidationApiTest {
     @BeforeAll
     static void startServer() throws IOException {
         context = AssertableWebApplicationContext.get(() -> (ConfigurableWebApplicationContext)
-                SpringApplication.run(PremiseFoldApplication.class, "--server.port=0",
-                        "--logging.level.com.premisefold.exception.GlobalExceptionHandler=OFF"));
+                SpringApplication.run(PremiseFoldApplication.class, database.arguments()));
         assertNull(context.getStartupFailure(), () -> String.valueOf(context.getStartupFailure()));
+        repository = context.getBean(ValidationResultRepository.class);
+        jdbc = context.getBean(JdbcTemplate.class);
         mvc = MockMvcBuilders.webAppContextSetup(context.getSourceApplicationContext()).build();
         json = context.getBean(ObjectMapper.class);
         try (var file = ValidationApiTest.class.getResourceAsStream("/mediqueue.json")) {
@@ -55,7 +66,13 @@ class ValidationApiTest {
 
     @AfterAll
     static void stopServer() {
-        context.close();
+        try {
+            if (context != null) {
+                context.close();
+            }
+        } finally {
+            database.close();
+        }
     }
 
     private static RequestBuilder submit(String body) {
@@ -136,7 +153,16 @@ class ValidationApiTest {
             assertEquals(EvaluationFactor.values()[i].weight(), row.get("weight").intValue());
             assertEquals(sample.get("ratings").get(row.get("key").stringValue()), row.get("rating"));
         }
-        assertEquals(result, send(submit(sample.toString()), 200));
+        JsonNode repeat = send(submit(sample.toString()), 200);
+        assertNotEquals(id(result), id(repeat));
+        assertEquals(withoutIdentity(result), withoutIdentity(repeat));
+    }
+
+    private static ObjectNode withoutIdentity(JsonNode response) {
+        ObjectNode copy = (ObjectNode) response.deepCopy();
+        copy.remove("id");
+        copy.remove("createdAt");
+        return copy;
     }
 
     @ParameterizedTest
@@ -236,18 +262,181 @@ class ValidationApiTest {
 
     @Test
     void unexpectedProgrammingErrorBecomesSafe500() throws Exception {
-        ValidationService broken = new ValidationService(new ScoringEngine()) {
+        ValidationService broken = new ValidationService(new ScoringEngine(), repository) {
             @Override
             public EvaluationCriteriaResponse criteria() {
                 throw new IllegalArgumentException("private internal detail");
             }
         };
         MockMvc isolated = MockMvcBuilders.standaloneSetup(new ValidationController(broken))
-                .setControllerAdvice(new GlobalExceptionHandler()).build();
+                .setControllerAdvice(context.getBean(GlobalExceptionHandler.class)).build();
         String response = isolated.perform(get(CRITERIA)).andExpect(status().isInternalServerError())
                 .andExpect(jsonPath("$.status").value(500)).andReturn().getResponse().getContentAsString();
         assertFalse(response.contains("private internal detail"));
         assertFalse(response.contains("IllegalArgumentException"));
         assertFalse(response.contains("trace"));
+    }
+
+    private static final String ROOT = "/api/v1/validation/";
+    private static final String HISTORY = ROOT + "history";
+
+    private static UUID id(JsonNode saved) {
+        return UUID.fromString(saved.get("id").stringValue());
+    }
+
+    private static long count(String query, Object... args) {
+        return jdbc.queryForObject(query, Long.class, args);
+    }
+
+    private static List<Long> totals() {
+        return List.of(count("select count(*) from startup_ideas"),
+                count("select count(*) from validation_results"),
+                count("select count(*) from evaluation_breakdowns"));
+    }
+
+    @Test
+    void runsFlywayOnIsolatedPostgres() {
+        assertEquals("premisefold_test", jdbc.queryForObject("select current_database()", String.class));
+        assertTrue(jdbc.queryForObject("select current_schema()", String.class).startsWith("pf_test_"));
+        assertEquals(1, count("select count(*) from flyway_schema_history where version = '1' and success"));
+    }
+
+    @Test
+    void roundTripsACompleteSnapshot() throws Exception {
+        JsonNode saved = send(submit(sample.toString()), 200);
+        UUID id = id(saved);
+        Instant.parse(saved.get("createdAt").stringValue());
+        assertEquals(saved, send(get(ROOT + id), 200));
+        assertTrue(repository.findById(id).isPresent());
+        for (String field : sample.propertyNames()) {
+            if (!field.equals("ratings")) {
+                assertEquals(sample.get(field), saved.get(field));
+            }
+        }
+        assertEquals(1, count("""
+                select count(*) from validation_results r join startup_ideas s on s.id = r.startup_idea_id
+                where r.id = ? and s.startup_name = ? and s.target_country = ? and r.total_score = 75.0
+                and r.classification = ? and r.methodology_version = '1.0'
+                """, id, "MediQueue", "India", "Promising but requires improvement"));
+        assertEquals(8, count("select count(*) from evaluation_breakdowns where validation_result_id = ?", id));
+        assertEquals(100, count("select sum(weight) from evaluation_breakdowns where validation_result_id = ?", id));
+    }
+
+    @Test
+    void readsHistoricalValuesWithoutRescoring() throws Exception {
+        UUID id = id(send(submit(sample.toString()), 200));
+        jdbc.update("update validation_results set methodology_version = 'old', total_score = 74.0 where id = ?", id);
+        jdbc.update("""
+                update evaluation_breakdowns set factor_label = 'Old label', weight = 19, weighted_contribution = 17
+                where validation_result_id = ? and factor_position = 0
+                """, id);
+        JsonNode result = send(get(ROOT + id), 200);
+        assertEquals("old", result.get("methodologyVersion").stringValue());
+        assertEquals(74.0, result.get("score").doubleValue());
+        JsonNode row = result.get("breakdown").get(0);
+        assertEquals("Old label", row.get("label").stringValue());
+        assertEquals(19, row.get("weight").intValue());
+        assertEquals(17.0, row.get("contribution").doubleValue());
+    }
+
+    @Test
+    void pagesNewestFirstAndBreaksTiesByUuid() throws Exception {
+        UUID early = id(send(submit(sample.toString()), 200));
+        UUID one = id(send(submit(sample.toString()), 200));
+        UUID two = id(send(submit(sample.toString()), 200));
+        jdbc.update("update validation_results set created_at = '2100-01-01T00:00:00Z' where id = ?", early);
+        jdbc.update("update validation_results set created_at = '2101-01-01T00:00:00Z' where id in (?, ?)", one, two);
+        var expected = List.of(one.toString(), two.toString()).stream().sorted(Comparator.reverseOrder()).toList();
+        JsonNode first = send(get(HISTORY + "?size=2"), 200);
+        assertEquals(0, first.get("page").intValue());
+        assertEquals(2, first.get("size").intValue());
+        assertEquals(repository.count(), first.get("totalElements").longValue());
+        assertEquals((repository.count() + 1) / 2, first.get("totalPages").intValue());
+        for (int i = 0; i < 2; i++) {
+            JsonNode item = first.get("items").get(i);
+            assertEquals(expected.get(i), item.get("id").stringValue());
+            assertEquals("MediQueue", item.get("startupName").stringValue());
+            assertEquals(75.0, item.get("score").doubleValue());
+            assertFalse(item.has("breakdown"));
+        }
+        JsonNode second = send(get(HISTORY + "?page=1&size=2"), 200);
+        assertEquals(early, id(second.get("items").get(0)));
+        assertEquals(10, send(get(HISTORY), 200).get("size").intValue());
+        assertTrue(send(get(HISTORY + "?page=9999"), 200).get("items").isEmpty());
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"page=-1", "size=0", "size=-1", "size=51", "page=two", "size=1.5", "page=2147483647"})
+    void rejectsBadPagination(String query) throws Exception {
+        JsonNode error = send(get(HISTORY + "?" + query), 400);
+        assertTrue(error.get("fieldErrors").has(query.split("=")[0]));
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"broken", "1-1-1-1-1", "bad-id-123", "11111111111111111111111111111111"})
+    void rejectsBadIdsForBothVerbs(String value) throws Exception {
+        assertTrue(send(get(ROOT + value), 400).get("fieldErrors").has("id"));
+        assertTrue(send(delete(ROOT + value), 400).get("fieldErrors").has("id"));
+    }
+
+    @Test
+    void deletesOnlyOneOfTwoEvaluationsWithTheSameName() throws Exception {
+        JsonNode keep = send(submit(sample.toString()), 200);
+        UUID remove = id(send(submit(sample.toString()), 200));
+        UUID idea = jdbc.queryForObject("select startup_idea_id from validation_results where id = ?", UUID.class, remove);
+        mvc.perform(delete(ROOT + remove)).andExpect(status().isNoContent()).andExpect(content().string(""));
+        assertFalse(repository.existsById(remove));
+        assertEquals(0, count("select count(*) from startup_ideas where id = ?", idea));
+        assertEquals(0, count("select count(*) from evaluation_breakdowns where validation_result_id = ?", remove));
+        assertEquals(404, send(get(ROOT + remove), 404).get("status").intValue());
+        assertEquals(404, send(delete(ROOT + remove), 404).get("status").intValue());
+        assertEquals(keep, send(get(ROOT + id(keep)), 200));
+    }
+
+    @Test
+    void enforcesBothForeignKeysAndFactorUniqueness() throws Exception {
+        UUID id = id(send(submit(sample.toString()), 200));
+        assertThrows(DataIntegrityViolationException.class, () ->
+                jdbc.update("update validation_results set startup_idea_id = ? where id = ?", UUID.randomUUID(), id));
+        assertThrows(DataIntegrityViolationException.class, () -> jdbc.update("""
+                update evaluation_breakdowns set validation_result_id = ?
+                where validation_result_id = ? and factor_position = 0
+                """, UUID.randomUUID(), id));
+        assertThrows(DataIntegrityViolationException.class, () -> jdbc.update("""
+                update evaluation_breakdowns set evaluation_factor = 'problemSeverity'
+                where validation_result_id = ? and factor_position = 1
+                """, id));
+        assertThrows(DataIntegrityViolationException.class, () ->
+                jdbc.update("update evaluation_breakdowns set rating = 11 where validation_result_id = ?", id));
+    }
+
+    @Test
+    void rollsBackTheEntireWriteWhenTheEighthFactorFails() throws Exception {
+        List<Long> before = totals();
+        jdbc.execute("alter table evaluation_breakdowns add constraint fail_eighth check (factor_position < 7) not valid");
+        try {
+            JsonNode error = send(submit(sample.toString()), 500);
+            assertEquals("Unable to complete the storage operation.", error.get("message").stringValue());
+            assertFalse(error.toString().contains("fail_eighth"));
+            assertEquals(before, totals());
+        } finally {
+            jdbc.execute("alter table evaluation_breakdowns drop constraint fail_eighth");
+        }
+    }
+
+    @Test
+    void genuineUniqueConflictReturns409WithoutPartialRows() throws Exception {
+        String body = sample.deepCopy().put("startupName", "Unique test").toString();
+        jdbc.execute("create unique index only_test on startup_ideas(startup_name) where startup_name = 'Unique test'");
+        try {
+            send(submit(body), 200);
+            List<Long> before = totals();
+            JsonNode error = send(submit(body), 409);
+            assertEquals(409, error.get("status").intValue());
+            assertFalse(error.toString().contains("only_test"));
+            assertEquals(before, totals());
+        } finally {
+            jdbc.execute("drop index only_test");
+        }
     }
 }
