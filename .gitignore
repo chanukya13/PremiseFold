@@ -30,3 +30,10 @@ credentials.json
 service-account*.json
 secrets.properties
 application-local.properties
+
+# Local PostgreSQL scratch data and exports
+pgdata/
+postgres-data/
+*.dump
+*.pgpass
+.pgpass
