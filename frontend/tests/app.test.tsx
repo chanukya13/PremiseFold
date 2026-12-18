@@ -1,0 +1,214 @@
+import { afterEach, beforeEach, describe, it, expect, vi } from 'vitest'
+import '@testing-library/jest-dom/vitest'
+import { act, cleanup, configure, render, screen, waitFor } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
+import { MemoryRouter } from 'react-router-dom'
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import { readFileSync } from 'node:fs'
+import { api, ApiError } from '../src/api/client'
+import { analysis, questionnaire, type Criteria } from '../src/api/contracts'
+import { AnalysisAction } from '../src/features/AnalysisAction'
+import { Preferences } from '../src/components/Preferences'
+import { Settings } from '../src/pages/Information'
+
+// Account for slow DOM initialization on a cold two-core Codespace.
+configure({ asyncUtilTimeout: 3500 })
+const id = '9a39ce27-0f5c-44ad-8248-4afa1809e05a'
+const fixture = (name: string) =>
+  JSON.parse(readFileSync('../src/test/resources/' + name + '.json', 'utf8'))
+const input = fixture('mediqueue')
+const full = analysis.parse({
+  evaluationId: id,
+  attemptId: crypto.randomUUID(),
+  status: 'COMPLETED',
+  provider: 'TEST',
+  modelName: 'fixture',
+  promptVersion: 'test',
+  schemaVersion: 'test',
+  createdAt: new Date().toISOString(),
+  report: fixture('ai/mock-mediqueue-report'),
+})
+const ratings = input.ratings
+const criteria = {
+  minRating: 0,
+  maxRating: 10,
+  factors: Object.keys(ratings).map((key) => ({ key })),
+} as Criteria
+const form = questionnaire(criteria)
+afterEach(() => {
+  cleanup()
+  localStorage.clear()
+})
+describe('the API boundary', () => {
+  it('accepts intentional zero ratings and trims text', () => {
+    const data = form.parse({ ...input, country: ' India ', ratings: { ...ratings, marketDemand: 0 } })
+    expect(data.country).toBe('India')
+    expect(data.ratings.marketDemand).toBe(0)
+  })
+  it.each([-1, 11, 1.5, NaN, Infinity, '5', undefined, null])(
+    'rejects an invalid rating %s',
+    (value) => {
+      expect(
+        form.safeParse({ ...input, ratings: { ...ratings, executionReadiness: value } }).success,
+      ).toBe(false)
+    },
+  )
+  it('rejects missing or unsupported criteria and blank fields', () => {
+    expect(form.safeParse({ ...input, ratings: {} }).success).toBe(false)
+    expect(form.safeParse({ ...input, ratings: { ...ratings, hype: 2 } }).success).toBe(false)
+    expect(form.safeParse({ ...input, solution: '   ' }).success).toBe(false)
+  })
+  it('rejects a completed response missing a validated report', () => {
+    expect(analysis.safeParse({ ...full, report: null }).success).toBe(false)
+    expect(
+      analysis.safeParse({ ...full, report: { ...full.report, scoringCritique: [] } }).success,
+    ).toBe(false)
+  })
+  it('keeps server field messages and never displays raw HTML errors', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi
+        .fn()
+        .mockResolvedValueOnce(
+          Response.json(
+            { message: 'Check fields.', fieldErrors: { country: 'Required' } },
+            { status: 400 },
+          ),
+        )
+        .mockResolvedValueOnce(new Response('<html>proxy failure</html>', { status: 502 })),
+    )
+    await expect(api.evaluate(input)).rejects.toMatchObject({
+      status: 400,
+      fields: { country: 'Required' },
+    })
+    await expect(api.history(0, 6)).rejects.toThrow('Check the backend connection.')
+  })
+  it('rejects a report for another evaluation', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn().mockResolvedValue(Response.json({ ...full, evaluationId: crypto.randomUUID() })),
+    )
+    await expect(api.readAnalysis(id)).rejects.toThrow('unexpected response')
+  })
+  it('guards invalid report paths before requesting data', async () => {
+    vi.stubGlobal('fetch', vi.fn())
+    expect(() => api.find('../history')).toThrow('invalid')
+    expect(fetch).not.toHaveBeenCalled()
+  })
+  it('treats only 404 as absent for a saved analysis', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi
+        .fn()
+        .mockResolvedValueOnce(new Response(null, { status: 404 }))
+        .mockResolvedValueOnce(new Response(null, { status: 503 })),
+    )
+    await expect(api.readAnalysis(id)).resolves.toBeNull()
+    await expect(api.readAnalysis(id)).rejects.toMatchObject({ status: 503 })
+  })
+})
+describe('consent and generation', () => {
+  beforeEach(() => {
+    Object.defineProperty(HTMLDialogElement.prototype, 'showModal', {
+      configurable: true,
+      value: function (this: HTMLDialogElement) {
+        this.open = true
+      },
+    })
+    Object.defineProperty(HTMLDialogElement.prototype, 'close', {
+      configurable: true,
+      value: function (this: HTMLDialogElement) {
+        this.open = false
+      },
+    })
+  })
+  function mount() {
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+    render(
+      <MemoryRouter>
+        <QueryClientProvider client={client}>
+          <AnalysisAction id={id} />
+        </QueryClientProvider>
+      </MemoryRouter>,
+    )
+    return userEvent.setup()
+  }
+  it('checks again after consent and opens an existing report without generating', async () => {
+    vi.spyOn(api, 'readAnalysis').mockResolvedValueOnce(null).mockResolvedValue(full)
+    const post = vi.spyOn(api, 'generate')
+    const user = mount()
+    await user.click(await screen.findByText('Generate AI analysis'))
+    expect(screen.getByText(/external AI provider/)).toBeVisible()
+    await user.click(screen.getByText('Send to Gemini'))
+    expect(await screen.findByRole('link')).toHaveAttribute('href', '/evaluations/' + id + '/analysis')
+    expect(post).not.toHaveBeenCalled()
+  })
+  it('does not offer generation during an active attempt', async () => {
+    vi.spyOn(api, 'readAnalysis').mockResolvedValue({
+      ...full,
+      status: 'PROCESSING',
+      report: null,
+      createdAt: new Date().toISOString(),
+    })
+    mount()
+    expect(await screen.findByText(/Analysis in progress/)).toBeVisible()
+    expect(screen.queryByRole('button')).toBeNull()
+  })
+  it('blocks repeat requests while the provider replies', async () => {
+    let finish!: (data: typeof full) => void
+    const pending = new Promise<typeof full>((resolve) => {
+      finish = resolve
+    })
+    vi.spyOn(api, 'readAnalysis')
+      .mockResolvedValueOnce(null)
+      .mockResolvedValueOnce(null)
+      .mockResolvedValue(full)
+    const post = vi.spyOn(api, 'generate').mockReturnValue(pending)
+    const user = mount()
+    await user.click(await screen.findByText('Generate AI analysis'))
+    await user.click(screen.getByText('Send to Gemini'))
+    await waitFor(() => expect(post).toHaveBeenCalledTimes(1))
+    expect(screen.queryByRole('button')).toBeNull()
+    await act(async () => finish(full))
+    expect(await screen.findByText('View AI analysis')).toBeVisible()
+  })
+  it.each([
+    [429, 'Local rate limit'],
+    [503, 'Quota or rate limit'],
+    [504, 'Timeout'],
+    [502, 'Invalid analysis'],
+  ] as const)('keeps status %s visible for manual retry', async (status, message) => {
+    vi.spyOn(api, 'readAnalysis').mockResolvedValue(null)
+    const post = vi.spyOn(api, 'generate').mockRejectedValue(new ApiError(message, status))
+    const user = mount()
+    await user.click(await screen.findByText('Generate AI analysis'))
+    await user.click(screen.getByText('Send to Gemini'))
+    expect(await screen.findByText(message)).toBeVisible()
+    expect(await screen.findByText('Retry AI analysis')).toBeEnabled()
+    expect(post).toHaveBeenCalledTimes(1)
+  })
+})
+it('stores only display preferences, respects the system and resets them', async () => {
+  vi.stubGlobal('matchMedia', (query: string) => ({
+    matches: query.includes('dark'),
+    addEventListener: vi.fn(),
+    removeEventListener: vi.fn(),
+  }))
+  const user = userEvent.setup()
+  render(
+    <Preferences>
+      <Settings />
+    </Preferences>,
+  )
+  expect(document.documentElement.dataset.theme).toBe('dark')
+  await user.click(screen.getByText('Light'))
+  await user.click(screen.getByRole('switch'))
+  expect(document.documentElement.dataset.motion).toBe('reduce')
+  expect(JSON.parse(localStorage.getItem('premisefold.display.v1')!)).toEqual({
+    theme: 'light',
+    reduce: true,
+  })
+  await user.click(screen.getByText('Reset preferences'))
+  expect(localStorage.length).toBe(0)
+  expect(document.documentElement.dataset.theme).toBe('dark')
+})

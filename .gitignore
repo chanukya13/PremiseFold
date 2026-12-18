@@ -42,3 +42,11 @@ postgres-data/
 .gemini/
 gemini-key*
 ai-reports/
+
+# Frontend dependencies, build and browser test artifacts
+node_modules/
+dist/
+coverage/
+playwright-report/
+test-results/
+*.tsbuildinfo

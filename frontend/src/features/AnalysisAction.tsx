@@ -1,0 +1,152 @@
+import { useState, type ReactNode } from 'react'
+import { Link } from 'react-router-dom'
+import { ArrowRight, ShieldCheck, Sparkles } from 'lucide-react'
+import { useIsMutating, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { api } from '../api/client'
+import type { Analysis, Report } from '../api/contracts'
+import { recordKey } from '../api/queries'
+import { dateTime, Dialog, Failure, Loading, toResult } from '../components/Common'
+
+const hints: Record<string, string> = {
+  PROVIDER_LIMIT: 'Gemini reached its quota or rate limit. Try later.',
+  LIMITED: 'Too many requests. Wait a minute before retrying.',
+  TIMEOUT: 'Gemini timed out. You can try again later.',
+  INVALID: 'The response failed the report checks.',
+  TRUNCATED: 'Gemini returned an incomplete analysis.',
+  EMPTY: 'Gemini returned an empty analysis.',
+  BLOCKED: 'Gemini blocked the request or response.',
+  UNAVAILABLE: 'Gemini was temporarily unavailable.',
+  CONFIGURATION: 'Check the server’s Gemini configuration before retrying.',
+  CREDENTIALS: 'Check the Gemini credentials on the server.',
+}
+const current = (a: Analysis | null | undefined) =>
+  a?.status === 'PROCESSING' && Date.now() - Date.parse(a.createdAt) < 180000
+
+export function AnalysisAction({
+  id,
+  render,
+}: {
+  id: string
+  render?: (analysis: Analysis, report: Report) => ReactNode
+}) {
+  const [confirm, setConfirm] = useState(false)
+  const qc = useQueryClient()
+  const key = [...recordKey(id), 'analysis']
+  const posting = useIsMutating({ mutationKey: key }) > 0
+  const saved = useQuery({
+    queryKey: key,
+    queryFn: ({ signal }) => api.readAnalysis(id, signal),
+    enabled: !posting,
+    refetchInterval: (q) => (current(q.state.data) ? 3500 : false),
+  })
+  const mutation = useMutation({
+    mutationKey: key,
+    retry: false,
+    mutationFn: async () => {
+      await qc.cancelQueries({ queryKey: key })
+      // Another tab might have finished while the consent dialog was open.
+      const existing = await api.readAnalysis(id)
+      if (existing?.status === 'COMPLETED' || current(existing)) return existing
+      return api.generate(id)
+    },
+    onSuccess: (data) => qc.setQueryData(key, data),
+    onError: () => {
+      void qc.invalidateQueries({ queryKey: key })
+    },
+  })
+  const data = saved.data
+  const completed = data?.status === 'COMPLETED' && data.report
+  if (render && completed) return render(data, completed)
+  const retry = data?.status === 'FAILED' || data?.status === 'PROCESSING' || mutation.isError
+  return (
+    <section className="panel ai-box pad">
+      <div className="ai-intro">
+        <span className="glyph">
+          <Sparkles />
+        </span>
+        <div>
+          <h2>AI business analysis</h2>
+          <p>
+            {completed
+              ? 'Saved ' + dateTime(data.finishedAt ?? data.createdAt, true) + ' · ' + data.modelName
+              : 'Review critical assumptions, risks and a plan for testing them with customers.'}
+          </p>
+        </div>
+      </div>
+      {completed ? (
+        <Link className="btn primary" to={toResult(id) + '/analysis'}>
+          View AI analysis <ArrowRight />
+        </Link>
+      ) : posting || current(data) ? (
+        <Loading>Analysis in progress. You can leave and return to this report.</Loading>
+      ) : saved.isPending ? (
+        <Loading>Checking for saved analysis…</Loading>
+      ) : saved.isError ? (
+        <Failure error={saved.error} retry={saved.refetch} />
+      ) : (
+        <>
+          {mutation.isError ? (
+            <Failure error={mutation.error} />
+          ) : data?.status === 'FAILED' ? (
+            <p role="alert" className="notice error">
+              {hints[data.errorCode ?? ''] ??
+                'The previous attempt failed. Check the server before retrying.'}{' '}
+              {data.errorCode && ' (' + data.errorCode + ')'}
+            </p>
+          ) : data?.status === 'PROCESSING' ? (
+            <p className="notice">
+              The previous request has stopped updating. Check again or start a new attempt.
+            </p>
+          ) : null}
+          {retry && (
+            <p>
+              Your saved score is unchanged.{' '}
+              <button
+                className="link"
+                disabled={saved.isFetching}
+                onClick={() => {
+                  mutation.reset()
+                  void saved.refetch()
+                }}
+              >
+                Check status
+              </button>
+            </p>
+          )}
+          <button className="btn primary" disabled={saved.isFetching} onClick={() => setConfirm(true)}>
+            <Sparkles />
+            {retry ? 'Retry AI analysis' : 'Generate AI analysis'}
+          </button>
+        </>
+      )}
+      {confirm && !completed && !posting && (
+        <Dialog title="Share with Google Gemini?" close={() => setConfirm(false)}>
+          <p>
+            PremiseFold will send the saved startup details, founder ratings, score breakdown,
+            classification and methodology to Google Gemini, an external AI provider. This uses Gemini
+            quota. Only continue if you can share this information.
+          </p>
+          <p>
+            The analysis is saved with this evaluation. Its suggestions require real-world checks and
+            cannot change the score.
+          </p>
+          <div className="actions end">
+            <button className="btn secondary" onClick={() => setConfirm(false)}>
+              Cancel
+            </button>
+            <button
+              className="btn primary"
+              onClick={() => {
+                setConfirm(false)
+                if (!qc.isMutating({ mutationKey: key })) mutation.mutate()
+              }}
+            >
+              <ShieldCheck />
+              Send to Gemini
+            </button>
+          </div>
+        </Dialog>
+      )}
+    </section>
+  )
+}
