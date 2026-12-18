@@ -17,7 +17,11 @@ The private GitHub branch `phase-2-spring-boot` matched [ee461a4](https://github
 
 ## Request compatibility
 
-Current attempts use [system instructions v2](../src/main/resources/prompts/startup-analysis-v2.txt) and [provider schema v2](../src/main/resources/prompts/startup-analysis-schema-v2.json). Google documents how [array counts and numerical bounds](https://ai.google.dev/gemini-api/docs/structured-output#simplifying-complex-schemas) can increase grammar size. The request keeps the original field names, types, choices and required sections. AiReport enforces list sizes and ReportValidator checks every rating against the saved evaluation. No schema migration or new scoring logic is required. The v1 trace below describes the earlier captured request.
+Current attempts use [system instructions v3](../src/main/resources/prompts/startup-analysis-v3.txt) and [provider schema v2](../src/main/resources/prompts/startup-analysis-schema-v2.json). Google documents how [array counts and numerical bounds](https://ai.google.dev/gemini-api/docs/structured-output#simplifying-complex-schemas) can increase grammar size. The request keeps the original field names, types, choices and required sections. AiReport enforces list sizes and ReportValidator checks every rating against the saved evaluation. No schema migration or new scoring logic is required. The v1 trace below describes the earlier captured request.
+
+ReportValidator binds the JSON to the fixed report type before constructing diagnostic paths. This keeps unknown property names out of errors. It checks list sizes and all eight saved pairs, then examines each text value in context. For example, a proposed interview count and the label B2B can be useful. A claim about an existing market size still fails the digit check. These checks cannot verify facts. The validator inspects a temporary copy and returns the original typed report only on success.
+
+An invalid report raises AnalysisFailure with a fixed rule and a known path. GlobalExceptionHandler returns that hint in the POST response. PostgreSQL stores only the failure code and attempt metadata for that rejection. Previously rejected content cannot be reconstructed.
 
 ## Overall application
 

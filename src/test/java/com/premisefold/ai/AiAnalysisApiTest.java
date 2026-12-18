@@ -281,6 +281,7 @@ class AiAnalysisApiTest {
         var error = send(post(route), 502);
         assertFalse(error.toString().contains("PRIVATE"));
         assertEquals(4, error.size());
+        assertTrue(error.at("/fieldErrors/report").stringValue().contains("JSON object"));
         var failed = send(get(route), 200);
         assertEquals("FAILED", failed.get("status").stringValue());
         assertEquals("INVALID", failed.get("errorCode").stringValue());
@@ -310,7 +311,7 @@ class AiAnalysisApiTest {
         var created = send(post(route), 201);
         assertEquals("COMPLETED", created.get("status").stringValue());
         assertNotEquals(failed.get("attemptId"), created.get("attemptId"));
-        assertEquals("startup-analysis-v2", created.get("promptVersion").stringValue());
+        assertEquals("startup-analysis-v3", created.get("promptVersion").stringValue());
         assertEquals("startup-analysis-schema-v2", created.get("schemaVersion").stringValue());
         assertTrue(created.get("errorCode").isNull());
         assertEquals(saved, send(get(ROOT + saved.get("id").stringValue()), 200));
@@ -465,5 +466,75 @@ class AiAnalysisApiTest {
         assertEquals(saved, send(get(ROOT + id), 200));
         assertEquals(result, send(get(route), 200));
         assertEquals(1, calls.get());
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"businessLabel", "count", "words", "lineBreak", "rating"})
+    void acceptsContextualReportText(String example) throws Exception {
+        var report = (ObjectNode) json.readTree(fixture);
+        switch (example) {
+            case "businessLabel" -> report.put("marketAnalysis", "Test B2B sales to owner-run clinics.");
+            case "count" -> ((ObjectNode) report.at("/assumptions/0"))
+                    .put("validationExperiment", "Interview 5 clinic owners about willingness to pay.");
+            case "words" -> ((ObjectNode) report.at("/validationRoadmap/firstWeek"))
+                    .put("experimentTarget", "Observe five reception shifts.");
+            case "lineBreak" -> report.put("customerAnalysis", "The owner pays.\nA receptionist handles booking.");
+            case "rating" -> ((ObjectNode) report.at("/scoringCritique/0"))
+                    .put("potentialOverconfidence", "The 9/10 rating depends on observations at peak times.");
+        }
+        var saved = save(sample);
+        answer = report.toString();
+        var created = send(post(url(saved)), 201);
+        assertEquals(report, created.get("report"));
+        assertEquals(created, send(get(url(saved)), 200));
+        assertEquals(saved, send(get(ROOT + saved.get("id").stringValue()), 200));
+        assertEquals(1, calls.get());
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"privateKey", "marketClaim", "wrongRating", "wrongCount", "target", "extraClaim"})
+    void failureIdentifiesTheRuleWithoutLeakingProviderContent(String problem) throws Exception {
+        var report = (ObjectNode) json.readTree(fixture);
+        String field = switch (problem) {
+            case "marketClaim" -> {
+                report.put("marketAnalysis", "PRIVATE B2B clinics have 300 clients.");
+                yield "report.marketAnalysis";
+            }
+            case "wrongRating" -> {
+                ((ObjectNode) report.at("/scoringCritique/0"))
+                        .put("potentialOverconfidence", "PRIVATE The rating is 6/10.");
+                yield "report.scoringCritique[0].potentialOverconfidence";
+            }
+            case "wrongCount" -> {
+                report.withArray("risks").remove(0);
+                report.withArray("risks").remove(0);
+                yield "report.risks";
+            }
+            case "target" -> {
+                ((ObjectNode) report.at("/validationRoadmap/firstWeek")).put("experimentTarget", "PRIVATE B2B only");
+                yield "report.validationRoadmap.firstWeek.experimentTarget";
+            }
+            case "extraClaim" -> {
+                ((ObjectNode) report.at("/assumptions/0"))
+                        .put("validationExperiment", "Interview 5 clinics. PRIVATE There are 700 clinics.");
+                yield "report.assumptions[0].validationExperiment";
+            }
+            default -> {
+                report.put("PRIVATE extra key", "PRIVATE extra value");
+                yield "report";
+            }
+        };
+        var saved = save(sample);
+        String route = url(saved);
+        answer = report.toString();
+        var error = send(post(route), 502);
+        assertTrue(error.get("fieldErrors").has(field));
+        assertFalse(error.toString().contains("PRIVATE"));
+        var failed = send(get(route), 200);
+        assertEquals("INVALID", failed.get("errorCode").stringValue());
+        assertTrue(failed.get("report").isNull());
+        assertFalse(failed.toString().contains("PRIVATE"));
+        assertEquals(1, calls.get());
+        assertEquals(saved, send(get(ROOT + saved.get("id").stringValue()), 200));
     }
 }

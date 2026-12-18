@@ -4,6 +4,12 @@
 
 A test can prove a score remains unchanged. A human reviewer must still decide whether the proposed experiment could produce useful evidence.
 
+## Report validation regression tests
+
+Five versions of the fictional MediQueue response reproduced HTTP 502 with empty fieldErrors before the fix. The changes were a B2B label, a proposed interview count, a target count written as a word, a line break and an exact reference to the saved rating. With the new validator, each case returns 201, is retrievable and preserves the 75.0 evaluation. Each case makes one request to a local stand-in.
+
+Six negative cases cover a private extra key, an invented market count, a mismatched rating in prose, too few risks, a target containing only a label and an unsupported claim alongside a valid proposed count. Each returns a safe hint, stores INVALID with a null report and leaves the evaluation unchanged. Passing these fixtures cannot establish why any particular live response failed or guarantee the next live generation.
+
 ## Observed coverage
 
 All five inputs were saved and retrieved through the Phase IV backend on isolated PostgreSQL. Tests compared each profile with the data passed to the prompt, including all eight factors, the evidence marker and score. These are observed **Java** results. No live model was used to produce these numbers.

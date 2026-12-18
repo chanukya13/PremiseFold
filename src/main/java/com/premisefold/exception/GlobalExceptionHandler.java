@@ -89,7 +89,7 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
         if (failure.kind() == AnalysisFailure.Kind.LIMITED) {
             headers.set(HttpHeaders.RETRY_AFTER, "60");
         }
-        return response(failure.status(), headers, failure.getMessage(), Map.of());
+        return response(failure.status(), headers, failure.getMessage(), failure.fieldErrors());
     }
 
     @ExceptionHandler(EvaluationNotFoundException.class)

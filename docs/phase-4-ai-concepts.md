@@ -22,7 +22,7 @@ Imagine the founder rates willingness to pay at seven. Java gives this 10.5 poin
 
 | Concept | Meaning and purpose | Project decision |
 | --- | --- | --- |
-| System instructions | Higher-priority directions set the task, content boundaries and output style. | The versioned [template](../src/main/resources/prompts/startup-analysis-v2.txt) asks for a skeptical review. It never interpolates a founder's instructions. |
+| System instructions | Higher-priority directions set the task, content boundaries and output style. | The versioned [template](../src/main/resources/prompts/startup-analysis-v3.txt) asks for a skeptical review. It never interpolates a founder's instructions. |
 | User prompt | Data supplied for this particular request. | StartupAnalysisPrompt.build creates one user-role JSON string containing the profile, scoring snapshot and an explicit missing-evidence marker. |
 | Prompt engineering | Design and test directions and examples that elicit the intended work. | Ask about payer versus end user, indirect alternatives, adoption and measurable experiments. Bump the template version when meaning changes. |
 | Context window | The model can consider a finite amount of information at a time. More text also consumes budget. | Send only one saved evaluation, not the database history, server logs or conversations. The existing request DTO limits each founder field. |

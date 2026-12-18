@@ -12,13 +12,29 @@ Start with an existing fictional evaluation. Capture its UUID, the HTTP status, 
 4. For a safe reproduction with no paid calls, run `mvn -Dtest=GeminiClientTest test` or `mvn -Dtest=AiAnalysisApiTest test`. The second uses PostgreSQL. Breakpoints in the SDK adapter work against the loopback provider.
 5. After a fix, use the targeted test, then `mvn clean verify`. Only the explicit live smoke test verifies access to Google. Local tests cannot tell you whether the intended Google project has quota.
 
+## Diagnose a rejected report
+
+The message "Gemini returned an invalid analysis." means the application received text and rejected it in ReportValidator. Inspect the POST response once. A GET retrieves only the saved status and error code. Earlier builds sent empty fieldErrors and discarded the candidate. A specific historical cause cannot be recovered.
+
+| Key in fieldErrors | What to check |
+| --- | --- |
+| report | JSON syntax, unexpected fields, missing fields, value types or enum spelling. Only a fixed message is returned. |
+| report.risks or another list | Check the array bounds in AiReport and look for null entries in a test fixture. |
+| report.scoringCritique | Compare all eight factor keys and integer ratings with the saved breakdown. |
+| A path ending in experimentTarget | Each proposed test needs a measurable count. A label such as B2B alone does not supply one. |
+| A specific paragraph | Read the rule next to the path. Check for unsupported numerical claims, formatting, links or excessive length. |
+
+To reproduce safely, run `mvn -Dtest=AiAnalysisApiTest test` against the test database. Break in ReportValidator.checkText or AnalysisFailure.invalid and inspect the path and rule with synthetic inputs. A report that mentions B2B can pass. Adding a made-up customer count to the same market paragraph must still return 502. Run the test again after any changes.
+
+To retry a failed attempt after pulling an update, keep the same evaluation and database. In the server terminal press Ctrl+C, run `PORT=8081 bash scripts/start-local.sh --gemini` and wait for startup. In a second terminal, use [the POST command](phase-4-api.md#generate-or-read) once with the existing ID and the same port. A new attempt may use Gemini quota. If the response is still invalid, retain only the safe rule and path for debugging.
+
 ## Retry a saved v1 configuration failure
 
 A GET showing FAILED with errorCode CONFIGURATION and a v1 prompt is a historical result. That version grouped several provider HTTP 400 responses and HTTP 404 under one label. The old record cannot identify the exact rejection. A stored attempt had already passed the initial local settings check. Empty usage fields do not establish the billing outcome.
 
 1. In the same terminal that started Spring, stop the server with Ctrl+C. Keep the shell open so its exported variables survive. Confirm the working folder is /workspaces/PremiseFold, the branch is phase-2-spring-boot and the working tree is clean. Run `git pull --ff-only origin phase-2-spring-boot`.
 2. Use `test -n "${GEMINI_API_KEY:-}" && echo present` to check for a value without printing it. For an empty value use the [hidden prompt](phase-4-api.md#choose-a-model-and-protect-the-key). Keep the original database and evaluation. Run `mvn spring-boot:run` and wait for startup.
-3. Only if you intend to make a potentially billable request, use the existing ID in [the POST command](phase-4-api.md#generate-or-read) once. Never paste the key into curl. GET alone cannot start a retry. A fresh attempt gets a new attemptId and the v2 resources. A completed result is reused.
+3. Only if you intend to make a potentially billable request, use the existing ID in [the POST command](phase-4-api.md#generate-or-read) once. Never paste the key into curl. GET alone cannot start a retry. A fresh attempt gets a new attemptId, prompt v3 and schema v2. A completed result is reused.
 4. Check the POST status and a GET on the same URL. A 201 and COMPLETED indicate a newly saved report. For a failure, review the code below. An unchanged attemptId means no new attempt was saved. Check the POST response and server version before doing anything else.
 
 The test `retriesLegacyConfigurationFailureWithoutRecreatingTheEvaluation` reproduces the old database state on isolated PostgreSQL with the local SDK stand-in. The stand-in does not establish which requests Google accepts for a particular project.
@@ -53,7 +69,7 @@ Symptoms below are examples. Error text intentionally omits provider bodies. Che
 | 502 TRUNCATED | MAX_TOKENS means the candidate may be partial. | Check the output budget and shorten the requested report. Verify `rejectsUnfinishedCandidates`. Do not append guessed JSON. |
 | 502 INVALID, malformed JSON | Jackson encountered an invalid token, duplicate property or trailing content. | Reproduce `rejectsInvalidReports` with the relevant parameter. Inspect the shape locally using the fixture. Recheck JSON MIME and response schema. |
 | 502 INVALID, schema mismatch | A required child, enum, array item or property differs from AiReport. | Compare DTO and schema keys. Keep strict handling. Add a fixture test and version an intentional change. |
-| 502 INVALID, unsafe prose | ReportValidator.check found unsupported numbers, currency, controls, links, markup or length. A proposed target may lack a count. | Break on require(false) locally and inspect only the field name. Keep the prompt consistent and retest the rejected category. |
+| 502 INVALID, unsafe prose | ReportValidator.check or checkText rejected unsupported numbers, currency, controls, links, markup or length. A proposed target may lack a count. | Break on AnalysisFailure.invalid in a test and inspect the field name and rule. Keep the prompt consistent and retest the rejected category. |
 | 502 INVALID, inconsistent rating | A factor appeared twice, went missing or its rating changed. | Watch the remaining map inside parse. Compare with the saved breakdown. Reject instead of updating Java data. |
 | Flyway validation failed | An applied migration changed or the current role cannot create the table. | Check version history using the API guide SQL. Restore applied scripts and use a new forward migration. Preserve the volume. |
 | JSONB write or read failure | A column type, lifecycle check or saved reader version differs. Check ai_analyses and the first SQLSTATE in a private log. | Verify the V2 column is jsonb, the entity uses SqlTypes.JSON and the typed reader matches schemaVersion. Run the restart test. Do not copy report bodies into logs. |

@@ -2,6 +2,8 @@ package com.premisefold.ai;
 
 import org.springframework.http.HttpStatus;
 
+import java.util.Map;
+
 public final class AnalysisFailure extends RuntimeException {
     public enum Kind {
         DISABLED(503, "AI generation is disabled."),
@@ -35,10 +37,24 @@ public final class AnalysisFailure extends RuntimeException {
     }
 
     private final Kind kind;
+    private final Map<String, String> fieldErrors;
 
     public AnalysisFailure(Kind kind) {
+        this(kind, Map.of());
+    }
+
+    private AnalysisFailure(Kind kind, Map<String, String> fieldErrors) {
         super(kind.message);
         this.kind = kind;
+        this.fieldErrors = fieldErrors;
+    }
+
+    static AnalysisFailure invalid(String field, String rule) {
+        return new AnalysisFailure(Kind.INVALID, Map.of(field, rule));
+    }
+
+    public Map<String, String> fieldErrors() {
+        return fieldErrors;
     }
 
     public Kind kind() {

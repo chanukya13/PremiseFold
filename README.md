@@ -126,7 +126,7 @@ curl -i -X POST "$AI"
 curl -fsS "$AI" | python3 -m json.tool
 ```
 
-If a saved attempt says FAILED with CONFIGURATION, read [how to retry a failed v1 analysis](docs/phase-4-debugging-guide.md#retry-a-saved-v1-configuration-failure). New attempts use v2 of the prompt and response schema. They keep all thirteen report sections while Java checks list lengths and all eight original founder ratings. The API distinguishes model, project and request failures without exposing raw provider errors.
+If a saved attempt says FAILED with CONFIGURATION, read [how to retry a failed v1 analysis](docs/phase-4-debugging-guide.md#retry-a-saved-v1-configuration-failure). New attempts use prompt v3 and response schema v2. If a POST returns 502 with the invalid analysis message, read the [safe hint in fieldErrors](docs/phase-4-debugging-guide.md#diagnose-a-rejected-report). They keep all thirteen report sections while Java checks list lengths and all eight original founder ratings. The API distinguishes model, project and request failures without exposing raw provider errors.
 
 An illustrative subset of the response follows. The report includes separate opportunity, market, customer, competition and revenue analysis, SWOT, ranked risks, critiques of the eight ratings, unverified assumptions, a three-stage roadmap, a verdict and limitations. Critiques are tied to original ratings. Experiment targets are suggestions. The model can be wrong or miss local context and has no live research tools.
 
@@ -210,8 +210,8 @@ These are separate runs of the same suite. A fixture exercises the real SDK on l
 | Check | Observed result |
 | --- | --- |
 | Pre-change audit | 97 passed. The stored MediQueue result had 8 rows, 100 total weight and a 75.0 score. It was unchanged after applying V2. |
-| Maven on Java 21 with isolated native PostgreSQL 17.12 | `mvn clean test` and `mvn clean verify` each passed 166 tests. 40 scoring, 57 existing API/persistence, 31 Gemini client and 38 AI workflow cases. Zero failures, errors or skips. |
-| Retry a stored v1 failure | The real SDK, a local test endpoint and PostgreSQL exercised a v2 retry on the original evaluation, one simulated generation and an unchanged saved score. |
+| Maven on Java 21 with isolated native PostgreSQL 17.12 | `mvn clean test` and `mvn clean verify` each passed 177 tests. 40 scoring, 57 existing API/persistence, 31 Gemini client and 49 AI workflow cases. Zero failures, errors or skips. |
+| Retry a stored v1 failure | The real SDK, a local test endpoint and PostgreSQL exercised a v3 prompt retry on the original evaluation, one simulated generation and an unchanged saved score. |
 | Postman via Newman (v1) | Default mode 25 requests and 71 assertions. Disabled mode 26 and 73. Against an automated local provider stand-in 28 and 82. No failures. |
 | Restart check | PostgreSQL retained JSONB. Reloading after both server restarts with AI disabled returned the same report. No extra provider call. |
 | Pending | Successful live Gemini generation, model access, actual quality, token usage and latency. The local verification host could validate Compose but had no Docker daemon. Personal Codespaces forwarding, Testcontainers startup here and Postman desktop were not tested. |

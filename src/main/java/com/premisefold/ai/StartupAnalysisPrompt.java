@@ -11,7 +11,7 @@ import java.util.Map;
 
 @Component
 public class StartupAnalysisPrompt {
-    static final String TEMPLATE = "startup-analysis-v2";
+    static final String TEMPLATE = "startup-analysis-v3";
     static final String SCHEMA = "startup-analysis-schema-v2";
 
     public record Request(String instructions, String input, Map<?, ?> schema) {}

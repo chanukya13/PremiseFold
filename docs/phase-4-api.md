@@ -72,7 +72,22 @@ There is no regeneration endpoint in this MVP. A later explicit POST after a fai
 
 ### Request version and failure codes
 
-New attempts use [prompt v2](../src/main/resources/prompts/startup-analysis-v2.txt) and [schema v2](../src/main/resources/prompts/startup-analysis-schema-v2.json). The JSON keys and all thirteen sections are unchanged. The backend enforces list lengths and exact founder ratings in Java. Previously completed v1 reports still load without a new generation.
+New attempts use [prompt v3](../src/main/resources/prompts/startup-analysis-v3.txt) and [schema v2](../src/main/resources/prompts/startup-analysis-schema-v2.json). The JSON keys and all thirteen sections are unchanged. The backend enforces list lengths and exact founder ratings in Java. Previously completed reports keep their original versions and load without a new generation.
+
+If the POST returns 502 with "Gemini returned an invalid analysis.", read fieldErrors in that response. A check can identify the report as a whole or a known field. For example, the local test with a missing experiment count returns the following hint.
+
+```json
+{
+  "status": 502,
+  "error": "Bad Gateway",
+  "message": "Gemini returned an invalid analysis.",
+  "fieldErrors": {
+    "report.validationRoadmap.firstWeek.experimentTarget": "Give a measurable proposed count for the experiment."
+  }
+}
+```
+
+The saved GET response contains FAILED, errorCode INVALID and a null report. The hint is only returned with the POST. Rejected content is discarded. See [diagnosing a rejected report](phase-4-debugging-guide.md#diagnose-a-rejected-report).
 
 A failed POST can return 503 with a safe message. Read the saved attempt with GET. HTTP 400 from Google can map to CREDENTIALS, REGION_UNAVAILABLE, PROJECT_PRECONDITION, SCHEMA_REJECTED or REQUEST_REJECTED. A Google 404 maps to MODEL_UNAVAILABLE. The classifications use provider status and selected message markers and never store the original error body. Local settings errors can prevent a new attempt, leaving the previous record untouched. See [retrying v1](phase-4-debugging-guide.md#retry-a-saved-v1-configuration-failure).
 
