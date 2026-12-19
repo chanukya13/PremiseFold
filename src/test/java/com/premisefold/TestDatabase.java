@@ -7,11 +7,11 @@ import org.testcontainers.postgresql.PostgreSQLContainer;
 
 import java.util.UUID;
 
-final class TestDatabase implements AutoCloseable {
+public final class TestDatabase implements AutoCloseable {
     private static final String NAME = "premisefold_test";
     private PostgreSQLContainer container;
 
-    String[] arguments() {
+    public String[] arguments() {
         String port = System.getenv("PF_TEST_PORT");
         String password;
         if (port == null) {

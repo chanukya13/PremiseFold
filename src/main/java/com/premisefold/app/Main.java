@@ -1,6 +1,6 @@
 package com.premisefold.app;
 
-import com.premisefold.enums.EvaluationFactor;
+import com.premisefold.model.MediQueue;
 import com.premisefold.model.ScoreBreakdown;
 import com.premisefold.model.StartupIdea;
 import com.premisefold.model.ValidationInput;
@@ -8,30 +8,11 @@ import com.premisefold.model.ValidationResult;
 import com.premisefold.service.ScoringEngine;
 
 import java.util.Locale;
-import java.util.Map;
 
 public final class Main {
     public static void main(String[] args) {
-        StartupIdea idea = new StartupIdea(
-                "MediQueue",
-                "Patients experience long waiting times at clinics.",
-                "A digital appointment booking and queue management platform.",
-                "Small and medium-sized clinics",
-                "India",
-                "Healthcare software",
-                "Monthly subscription paid by clinics.");
-        Map<EvaluationFactor, Integer> ratings = Map.of(
-                EvaluationFactor.PROBLEM_SEVERITY, 9,
-                EvaluationFactor.MARKET_DEMAND, 8,
-                EvaluationFactor.WILLINGNESS_TO_PAY, 7,
-                EvaluationFactor.COMPETITIVE_DIFFERENTIATION, 6,
-                EvaluationFactor.TECHNICAL_FEASIBILITY, 8,
-                EvaluationFactor.BUSINESS_MODEL_VIABILITY, 7,
-                EvaluationFactor.CUSTOMER_ACCESSIBILITY, 6,
-                EvaluationFactor.EXECUTION_READINESS, 7);
-
         try {
-            ValidationInput input = new ValidationInput(idea, ratings);
+            ValidationInput input = MediQueue.example();
             ScoringEngine engine = new ScoringEngine();
             ValidationResult result = engine.evaluate(input);
             printReport(result);

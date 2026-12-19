@@ -108,6 +108,19 @@ class ValidationApiTest {
     }
 
     @Test
+    void exampleUsesRealScoringWithoutCreatingARecord() throws Exception {
+        long before = repository.count();
+        var preview = send(get("/api/v1/validation/example"), 200);
+        assertEquals(before, repository.count());
+        assertFalse(preview.has("id"));
+        assertFalse(preview.has("createdAt"));
+        var evaluated = send(submit(sample.toString()), 200);
+        for (var key : List.of("startupName", "industry", "country", "score", "classification", "breakdown")) {
+            assertEquals(evaluated.get(key), preview.get(key), key);
+        }
+    }
+
+    @Test
     void criteriaReflectDomainAndMatchInputKeys() throws Exception {
         JsonNode criteria = send(get(CRITERIA), 200);
         assertEquals(0, criteria.path("minRating").intValue());

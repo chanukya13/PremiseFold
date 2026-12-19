@@ -1,0 +1,380 @@
+.back {
+  margin-bottom: 18px;
+}
+.wizard-foot .back {
+  margin: 0;
+}
+.result-top {
+  display: grid;
+  grid-template-columns: 55% minmax(0, 1fr);
+  gap: 3.5%;
+  align-items: center;
+}
+.result-score .score-ring {
+  flex: none;
+}
+.result-score h2 {
+  font-size: clamp(19px, 1.8vw, 26px);
+}
+.result-score p {
+  margin-top: 7px;
+  font-size: 13px;
+}
+.best-worst {
+  gap: 15px;
+}
+.best-worst > div {
+  padding: 14px;
+  border-radius: 13px;
+  background: var(--bg);
+  border: 1px solid var(--line);
+}
+.best-worst svg {
+  display: inline-block;
+  color: var(--positive);
+  vertical-align: middle;
+  margin-right: 8px;
+  width: 17px;
+}
+.best-worst > div + div svg {
+  color: var(--warning);
+}
+.best-worst span,
+.chart-side p {
+  font-size: 13px;
+  color: var(--muted);
+}
+.best-worst strong {
+  display: block;
+  font-size: 14px;
+  margin-top: 6px;
+}
+.chart-side {
+  text-align: center;
+}
+.table-scroll {
+  margin-top: 20px;
+  overflow: auto;
+}
+.breakdown {
+  font-variant-numeric: tabular-nums;
+  width: 100%;
+  text-align: left;
+  table-layout: fixed;
+}
+.breakdown thead th {
+  color: var(--muted);
+  font-size: 13px;
+  font-weight: 530;
+  padding: 12px 0;
+  background: var(--bg);
+}
+.breakdown th:first-child {
+  width: 35%;
+  padding-left: 12px;
+}
+.breakdown tbody th {
+  font-weight: 555;
+}
+.breakdown th:last-child,
+.breakdown td:last-child {
+  text-align: right;
+  padding-right: 12px;
+  width: 32%;
+}
+.breakdown tr:not(:last-child) {
+  border-bottom: 1px solid var(--line);
+}
+.breakdown tbody td,
+.breakdown tbody th {
+  padding-block: 15px;
+}
+.breakdown .soft {
+  font-size: 12px;
+  color: var(--muted);
+}
+.breakdown td:last-child > div {
+  display: grid;
+  grid-template-columns: 1fr 4ch;
+  align-items: center;
+  gap: 14px;
+  font-weight: 605;
+}
+.bar {
+  background: var(--track);
+  height: 8px;
+  border-radius: 10px;
+}
+.bar span {
+  display: block;
+  border-radius: 10px;
+  background: var(--accent);
+  height: 100%;
+}
+.id-text {
+  border-top: 1px solid var(--line);
+  margin-top: 24px !important;
+  padding-top: 16px;
+}
+.ai-box {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 18px;
+  background: linear-gradient(120deg, var(--surface), var(--tint));
+  border-color: color-mix(in srgb, var(--wave) 54%, var(--line));
+}
+.ai-intro {
+  display: flex;
+  align-items: center;
+  gap: 15px;
+  flex: 1 1 360px;
+}
+.ai-intro p {
+  font-size: 14px;
+  margin-top: 5px;
+}
+.ai-box > .notice,
+.ai-box > .loading {
+  margin: 0;
+  width: 100%;
+}
+.ai-box > .loading {
+  min-height: 50px;
+}
+.ai-box > p {
+  margin: 0;
+  font-size: 14px;
+}
+.report-nav {
+  display: flex;
+  flex-wrap: wrap;
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  background: var(--bg);
+  gap: 7px 10px;
+  padding: 16px 0;
+  margin: 8px 0 4px;
+}
+.report-nav a {
+  border: 1px solid var(--line);
+  background: var(--surface);
+  border-radius: 8px;
+  padding: 7px 11px;
+  font-size: 13px;
+  font-weight: 535;
+  color: var(--text);
+}
+.report-nav a:hover {
+  border-color: var(--wave);
+  color: var(--highlight);
+}
+.report section {
+  scroll-margin-top: 126px;
+}
+.report p,
+.report dd,
+.notes {
+  color: var(--text);
+  line-height: 1.7;
+}
+.report .insight {
+  margin-top: 18px;
+}
+.report .panel > h2 {
+  font-size: 23px;
+}
+.report .panel h2 svg {
+  color: var(--highlight);
+}
+.summary-grid p,
+.finding p,
+.swot li {
+  margin-top: 7px;
+  font-size: 14px;
+}
+.finding,
+.report details {
+  margin-top: 21px;
+  border-top: 1px solid var(--line);
+  padding-top: 21px;
+}
+.finding h3,
+.verdict h3 {
+  font-size: 18px;
+  margin-top: 12px;
+}
+.finding .insight h3 {
+  margin: 0;
+  font-size: 15px;
+}
+.finding .details,
+.report details .details {
+  margin-top: 15px;
+  font-size: 14px;
+}
+.report details summary {
+  cursor: pointer;
+  font-size: 16px;
+  font-weight: 610;
+}
+.report details summary::marker {
+  color: var(--highlight);
+}
+.report details > p,
+.report .link {
+  margin-top: 15px;
+}
+.roadmap {
+  margin-top: 24px;
+}
+.roadmap p {
+  margin-top: 7px;
+  font-size: 14px;
+}
+.roadmap li > span {
+  background: var(--wash);
+  border: 0;
+}
+.swot {
+  margin-top: 22px;
+  gap: 15px;
+}
+.swot article {
+  border-left: 4px solid var(--accent);
+}
+.swot article:first-child {
+  border-left-color: var(--positive);
+}
+.swot article:nth-child(2) {
+  border-left-color: var(--warning);
+}
+.swot article:last-child {
+  border-left-color: var(--danger);
+}
+.notes {
+  list-style: disc;
+  padding-left: 18px;
+  margin-top: 12px;
+}
+.notes li::marker {
+  color: var(--highlight);
+}
+.verdict {
+  background: var(--tint);
+}
+@media (max-width: 1110px) {
+  .result-score {
+    gap: 15px;
+  }
+  .result-score .score-ring {
+    width: 112px;
+  }
+  .best-worst {
+    gap: 9px;
+  }
+}
+@media (max-width: 830px) {
+  .result-top {
+    grid-template-columns: 1fr;
+    gap: 18px;
+  }
+  .report-nav {
+    overflow-x: auto;
+    flex-wrap: nowrap;
+  }
+  .report-nav a {
+    white-space: nowrap;
+  }
+  .report section {
+    scroll-margin-top: 86px;
+  }
+}
+@media (max-width: 650px) {
+  .result-score .score-ring {
+    width: 101px;
+  }
+  .result-score {
+    margin: 16px 0;
+  }
+  .result-score p {
+    font-size: 12px;
+  }
+  .best-worst > div {
+    padding: 11px;
+  }
+  .best-worst strong,
+  .best-worst span {
+    font-size: 12px;
+  }
+  .breakdown {
+    font-size: 12px;
+  }
+  .breakdown thead th {
+    font-size: 11px;
+  }
+  .breakdown th:first-child {
+    width: 37%;
+    padding-left: 3px;
+    padding-right: 7px;
+  }
+  .breakdown .soft {
+    font-size: 10px;
+  }
+  .breakdown td:last-child > div {
+    gap: 6px;
+    grid-template-columns: 1fr auto;
+  }
+  .breakdown td:last-child,
+  .breakdown th:last-child {
+    padding-right: 3px;
+    width: 26%;
+  }
+  .breakdown td:last-child > div .bar {
+    height: 6px;
+  }
+  .ai-intro {
+    align-items: flex-start;
+    gap: 10px;
+  }
+  .ai-box > .btn {
+    width: 100%;
+  }
+  .ai-box .glyph {
+    width: 34px;
+    height: 34px;
+  }
+  .report .panel > h2 {
+    font-size: 21px;
+  }
+  .finding h3 {
+    font-size: 16px;
+  }
+  .roadmap li {
+    gap: 12px;
+  }
+}
+@media (max-width: 390px) {
+  .result-score .score-ring {
+    width: 86px;
+  }
+  .best-worst svg {
+    display: none;
+  }
+  .breakdown td:last-child > div {
+    display: block;
+  }
+  .breakdown td:last-child .bar {
+    display: block;
+    margin-bottom: 5px;
+  }
+  .breakdown th:last-child,
+  .breakdown td:last-child {
+    width: 20%;
+  }
+  .breakdown th:first-child {
+    width: 40%;
+  }
+}

@@ -3,6 +3,7 @@ package com.premisefold.controller;
 import com.premisefold.dto.EvaluationCriteriaResponse;
 import com.premisefold.dto.StartupValidationRequest;
 import com.premisefold.dto.StartupValidationResponse;
+import com.premisefold.dto.ValidationExample;
 import com.premisefold.dto.ValidationHistory;
 import com.premisefold.exception.InvalidInputException;
 import com.premisefold.service.ValidationService;
@@ -24,7 +25,7 @@ import java.util.UUID;
 @RequestMapping("/api/v1/validation")
 public class ValidationController {
     // Keep reserved words out of ID routing so an unsupported verb still returns 405.
-    private static final String BY_ID = "/{id:(?!evaluate$|history$|criteria$).+}";
+    private static final String BY_ID = "/{id:(?!evaluate$|history$|criteria$|example$).+}";
     private final ValidationService service;
 
     public ValidationController(ValidationService service) {
@@ -34,6 +35,11 @@ public class ValidationController {
     @GetMapping("/criteria")
     public EvaluationCriteriaResponse criteria() {
         return service.criteria();
+    }
+
+    @GetMapping("/example")
+    public ValidationExample example() {
+        return service.example();
     }
 
     @PostMapping("/evaluate")
@@ -58,7 +64,7 @@ public class ValidationController {
         service.delete(parseId(id));
     }
 
-    private static UUID parseId(String value) {
+    static UUID parseId(String value) {
         if (!value.matches("[0-9a-fA-F]{8}(-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12}")) {
             throw new InvalidInputException("id", "Supply a UUID in 8-4-4-4-12 format.");
         }

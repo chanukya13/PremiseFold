@@ -2,11 +2,15 @@
 
 PremiseFold helps founders choose assumptions to validate before investing time and money. Eight ratings produce an explainable score. The fictional MediQueue demo gives **75.0/100** and **Promising but requires improvement**. The inputs are supplied by a founder. The score does not predict a probability of success.
 
-**Phase III adds PostgreSQL history to the working Spring Boot API.** Each evaluation saves the startup, score and eight original factor rows under a fresh UUID. Retrieving an old evaluation does not rerun the engine.
+**Phase V adds [the private React workspace](docs/phase-5-frontend.md).** Validate an idea, inspect the saved score, open a Gemini report, review critical assumptions and experiments, and revisit paginated history. All eight weights and the sample score come from Java.
 
-**Private development only.** Anyone reaching this backend can read or delete any saved evaluation. Use sample data. Keep the HTTP port private and never forward the database port. No authentication, AI service or frontend is included.
+**Gemini analysis is optional.** A separate POST uses a saved evaluation to request a critical business report. The original Java score remains authoritative. PostgreSQL stores one report per evaluation so revisiting a report consumes no additional model tokens. The automated tests use an HTTP stand-in. The development database also contains a completed Gemini report for the fictional MediQueue evaluation. It survived a restart with all 13 sections and eight critiques.
 
-[Database setup and SQL](docs/phase-3-database.md) · [Current API contract](docs/phase-2-api.md) · [Architecture and audit](docs/phase-3-architecture.md) · [Code walkthrough](docs/phase-3-code-explanation.md) · [Debugging](docs/phase-3-debugging-guide.md)
+**Private development only.** Anyone who can reach this API can read or delete saved evaluations and, when enabled, trigger billable generation. Keep Spring and frontend ports private. Do not forward PostgreSQL. Use fictional, non-confidential profiles. A generation request transmits the seven profile fields, ratings, weights, points, score, classification, rating source, limits of the assessment and methodology version to Google. Remove personal data before submitting a profile. Authentication and record ownership are still pending.
+
+[Phase IV setup and API](docs/phase-4-api.md) · [Audit and diagrams](docs/phase-4-architecture.md) · [AI concepts](docs/phase-4-ai-concepts.md) · [Code walkthrough](docs/phase-4-code-explanation.md) · [Debugging](docs/phase-4-debugging-guide.md) · [Quality review](docs/phase-4-quality.md)
+
+[Database setup and SQL](docs/phase-3-database.md) · [Core API](docs/phase-2-api.md) · [Persistence architecture](docs/phase-3-architecture.md) · [Database code](docs/phase-3-code-explanation.md) · [Database troubleshooting](docs/phase-3-debugging-guide.md)
 
 ## Open the existing project
 
@@ -20,7 +24,58 @@ git log -1 --oneline
 
 This release continues on **phase-2-spring-boot**. If the status is clean and you are already on that branch, run `git pull --ff-only origin phase-2-spring-boot`. If you are still on the older branch, preserve edits first, fetch with `git fetch origin`, switch with `git switch phase-2-spring-boot` and then pull. An old running Java process needs to be restarted after the update.
 
+## Run the website in the existing Codespace
+
+Use the repository root with the original private database settings. A fresh installation needs the [setup below](#start-the-database-and-api) first. Use Java 21, Node 24 and npm 11.
+
+In a Linux Codespace run `npm --prefix frontend ci` once at first setup and when the lockfile changes. To switch from the older two-terminal setup, press Ctrl+C in the Vite and Spring terminals once. Leave PostgreSQL and the private `.env` intact.
+
+```bash
+cd /workspaces/PremiseFold
+bash scripts/website.sh --gemini
+```
+
+If prompted, enter the key privately in the terminal or press Enter to continue without new AI reports. Omit `--gemini` to start with just scoring, history and saved reports. The [launcher](scripts/website.sh) starts missing services, checks the website, Spring Boot, a real history query and sample scoring, and reports Gemini configuration without sending an idea. Open the site when the checks pass. **Settings → Workspace status** rechecks the backend, database and local Gemini configuration without using provider quota.
+
+Servers started by the launcher keep running after the terminal closes. Run the same command after the Codespace stops and resumes. The launcher reuses healthy servers without changing their configuration. If it reports that an existing foreground process was reused, keep its terminal open.
+
+| Command from the project root | Effect |
+| --- | --- |
+| `bash scripts/website.sh status` | Check the running services without starting them. |
+| `bash scripts/website.sh stop` | Stop only the two background processes this launcher owns. PostgreSQL stays up. |
+| `bash scripts/website.sh --gemini` | Start or recover the workspace. To change Gemini mode or pick up new Java code, stop the existing servers first. |
+
+For foreground development, run `PORT=8081 bash scripts/start-local.sh --gemini` and `npm --prefix frontend run dev` in separate terminals and leave them open. The background launcher uses API port 8081 unless you set `API_PORT` or `PORT` in the shell. Keep credentials in the backend only.
+
+Open **Ports → 5173 → Open in Browser** with **Private** visibility. Use **Dashboard → Validation history → MediQueue → View AI analysis** for a saved demo without a new provider request. **Validate your idea** starts a fresh evaluation. The sample report on the landing page makes a read-only request to `GET /api/v1/validation/example` and does not add a history entry.
+
+Run `npm --prefix frontend test` and `npm --prefix frontend run build` to check the UI. The [Phase V guide](docs/phase-5-frontend.md) explains the proxy, data flow, privacy, troubleshooting, integration tests and disposable browser test database.
+
 ## Start the database and API
+
+### Restart in a fresh Codespaces terminal
+
+When you already have the original private `.env`, the [local launcher](scripts/start-local.sh) handles the database and Java environment in one process. Use your own trusted file containing Bash assignments. The launcher sources it, which means the shell executes its contents. Keep the file private and out of Git.
+
+```bash
+cd /workspaces/PremiseFold
+PORT=8081 bash scripts/start-local.sh --gemini
+```
+
+The launcher and the Vite proxy both default to port 8081. An explicit `PORT` takes priority over the root `.env`. If you change the backend port, set the same `API_PORT` when starting Vite. Keep the terminal running. If asked, enter the key at the hidden prompt. Spring starts after that step. You can omit `--gemini` to use history and scoring without generating a report. Starting the server never submits an idea for AI analysis.
+
+In another terminal use `curl -fsS http://127.0.0.1:8081/api/v1/health` and look for UP. Use 8081 for every request to this instance. The manual examples below use 8080.
+
+If the history page cannot connect, wait for `Started PremiseFoldApplication`. In a second terminal check both paths through the frontend without printing any saved ideas.
+
+```bash
+curl -sS -o /dev/null -w 'API HTTP %{http_code}\n' http://127.0.0.1:5173/api/v1/health
+curl -sS -o /dev/null -w 'History HTTP %{http_code}\n' 'http://127.0.0.1:5173/api/v1/validation/history?size=1'
+```
+
+Expect 200 for both. A 502 from Vite points to the connection to Spring. Compare the port in the message with the Spring startup log. If health returns 200 and history reports 503 with a storage error, check `docker compose ps premisefold-db` and start the existing service with `docker compose up -d --wait premisefold-db` if stopped. Preserve the existing database volume and password.
+
+If you see **Missing DB_PASSWORD**, restore the original local `.env` or provide the existing password through a private environment variable. A new password in a file cannot change the password of a previously initialized PostgreSQL role. Preserve the volume and your existing evaluations. See the [startup checks](docs/phase-3-debugging-guide.md#fresh-terminal-checks).
 
 Use Java 21, Maven, Docker Engine and Docker Compose v2 with `--wait` support. These Bash examples use OpenSSL for initial secret generation and Python 3 for reading a JSON ID. The first run needs network access to download the image and Maven dependencies. Check `mvn -version`, `docker info` and `docker compose version` first.
 
@@ -80,20 +135,71 @@ SQL
 
 Expect 8, 100 and 75.0. For a restart check, stop only Spring with Ctrl+C in terminal 1, run `mvn spring-boot:run` again and repeat the GET with the same ID. The [full verification workflow](docs/phase-3-database.md#stop-and-resume-without-losing-data) also covers a database restart. When finished, stop Java and run `docker compose stop premisefold-db`. **Deleting the volume destroys its data.** A Codespace volume is local to that host and needs its own backup.
 
+## Try Gemini in Codespaces
+
+Scoring and history work with the default `GEMINI_ENABLED=false`. Existing Phase III users can keep their private database file. Flyway adds V2 on startup. The [complete setup](docs/phase-4-api.md) covers project-specific quotas and a hidden prompt for a shared or differently named Codespace.
+
+1. Create a key in [Google AI Studio](https://aistudio.google.com/apikey). Select the intended project and check that it has model access and quota. Never paste the key into chat, source, logs, screenshots or Postman.
+2. In [GitHub Codespaces secrets](https://github.com/settings/codespaces) create `GEMINI_API_KEY` with access only to PremiseFold. Stop and resume that Codespace. Opening another folder inside an unrelated Codespace does not change its repository permissions.
+3. Stop an old Spring process first. In terminal 1 run the commands below after completing the database setup above. Enable AI **after** sourcing the file. An existing `.env` is never overwritten.
+
+```bash
+cd /workspaces/PremiseFold
+set -a
+source .env
+set +a
+docker compose up -d --wait premisefold-db
+export GEMINI_ENABLED=true
+export GEMINI_MODEL=gemini-3.5-flash-lite
+export GEMINI_TIMEOUT_SECONDS=60
+export GEMINI_MAX_OUTPUT_TOKENS=6144
+mvn spring-boot:run
+```
+
+In terminal 2 use the saved `ID` from the MediQueue example above. The first POST may incur charges. A repeat returns the stored result. A GET only reads the database.
+
+```bash
+AI="http://127.0.0.1:8080/api/v1/validation/${ID:?First save an evaluation}/ai-analysis"
+curl -i -X POST "$AI"
+curl -fsS "$AI" | python3 -m json.tool
+```
+
+If a saved attempt says FAILED with CONFIGURATION, read [how to retry a failed v1 analysis](docs/phase-4-debugging-guide.md#retry-a-saved-v1-configuration-failure). New attempts use prompt v3 and response schema v2. If a POST returns 502 with the invalid analysis message, read the [safe hint in fieldErrors](docs/phase-4-debugging-guide.md#diagnose-a-rejected-report). They keep all thirteen report sections while Java checks list lengths and all eight original founder ratings. The API distinguishes model, project and request failures without exposing raw provider errors.
+
+An illustrative subset of the response follows. The report includes separate opportunity, market, customer, competition and revenue analysis, SWOT, ranked risks, critiques of the eight ratings, unverified assumptions, a three-stage roadmap, a verdict and limitations. Critiques are tied to original ratings. Experiment targets are suggestions. The model can be wrong or miss local context and has no live research tools.
+
+```json
+{
+  "status": "COMPLETED",
+  "provider": "GEMINI",
+  "report": {
+    "aiVerdict": {
+      "recommendation": "Validate clinic willingness to pay before building.",
+      "reasoning": "A queue problem alone does not establish a paying buyer."
+    }
+  }
+}
+```
+
+[Optional smoke test](scripts/gemini-smoke.sh) creates a new fictional evaluation and requests one generation. Use `RUN_GEMINI_SMOKE=true GEMINI_ENABLED=true bash scripts/gemini-smoke.sh` only with the key configured in that shell and the running backend. It checks the returned sections, ratings, stored GET and original score. External calls are excluded from both default Maven commands. Never assume free access. Check [current limits](https://aistudio.google.com/rate-limit) and [pricing](https://ai.google.dev/gemini-api/docs/pricing) before a demo. The application limits new starts to five per minute per server instance and can make up to three provider attempts per generation. Avoid repeated fresh evaluations for the same demo.
+
 ## API endpoints
 
 | Method | Path | Purpose and success status |
 | --- | --- | --- |
-| GET | `/api/v1/health` | Application liveness, 200. Use history to check database access. |
+| GET | `/api/v1/health` | Spring Boot liveness only. |
+| GET | `/api/v1/health/ready` | Checks PostgreSQL and returns local Gemini configuration status. No idea, key or provider call is involved. |
 | GET | `/api/v1/validation/criteria` | Live factors, limits and bands, 200 |
 | POST | `/api/v1/validation/evaluate` | Score and commit a new snapshot, 200 for API compatibility |
 | GET | `/api/v1/validation/{id}` | Stored result and original profile, 200 |
 | GET | `/api/v1/validation/history?page=0&size=10` | Summary page ordered by time and UUID descending, 200. Maximum size 50. |
-| DELETE | `/api/v1/validation/{id}` | Remove one result, its owned profile and factors, 204 with no body |
+| DELETE | `/api/v1/validation/{id}` | Remove one result, its owned profile, factors and AI report, 204 with no body |
+| POST | `/api/v1/validation/{id}/ai-analysis` | Generate with Gemini (201) or reuse (200) |
+| GET | `/api/v1/validation/{id}/ai-analysis` | Stored status and report (200), absent (404) |
 
 Send JSON with Content-Type application/json. Errors use status, error, message and fieldErrors. Invalid values return 400, missing resources 404, unsupported methods 405, conflicts 409, unsupported content types 415, unexpected internal errors 500 and temporary database outages 503. Check history before retrying an uncertain POST. There is no deduplication key.
 
-For Postman, import the [Phase III collection](docs/postman/PremiseFold-Phase-II.postman_collection.json) and [local environment](docs/postman/PremiseFold-Local.postman_environment.json). Select PremiseFold Local. Run the entire collection in order on a private server. It retains one fictional evaluation, captures evaluationId and deletes only a separately created disposable copy. See [private forwarding and Postman](docs/phase-2-api.md#postman-and-codespaces).
+For Postman, import the [Phase IV collection](docs/postman/PremiseFold-Phase-II.postman_collection.json) and [local environment](docs/postman/PremiseFold-Local.postman_environment.json). Select PremiseFold Local. Leave `aiMode=off` for the first run. See [the opt-in modes](docs/phase-4-api.md#postman). Run the entire collection in order on a private server. It retains one fictional evaluation, captures evaluationId and deletes only a separately created disposable copy. See [private forwarding and Postman](docs/phase-2-api.md#postman-and-codespaces).
 
 ## Testing
 
@@ -136,16 +242,20 @@ unset PF_TEST_PORT PF_TEST_PASSWORD
 
 The suite overrides both datasource and Flyway settings and creates a new randomly named schema on every test run. The native test server and schemas remain under the operator's control. Use only disposable test storage. There is no H2 or in-memory fallback. The rollback and conflict tests intentionally cause database warnings. Check the Surefire summary.
 
-### Verification results
+### Phase IV verification and Phase V follow-up
 
-| Check | Observed outcome |
+These are separate runs of the same suite. A fixture exercises the real SDK on loopback. No synthetic provider is included in the application JAR.
+
+| Check | Observed result |
 | --- | --- |
-| Before migration | 78 tests passed. Original three endpoints returned 200 and the demo scored 75.0. |
-| [Core tests](src/test/java/com/premisefold/ScoringEngineTest.java) and [API tests](src/test/java/com/premisefold/ValidationApiTest.java) | Both clean Maven commands passed 97 tests each, 40 core and 57 API/persistence. Zero failures, errors or skips. |
-| Live app on PostgreSQL 17.12 | Both web launchers ran. SQL confirmed eight rows and 75.0. The same UUID survived independent restarts. An outage returned 503 while liveness stayed UP. Deletion left unrelated data untouched. |
-| Real failure injection | PostgreSQL rejected the last factor. All three counts were unchanged after rollback. A separate unique conflict produced 409. |
-| Postman via Newman | 22 requests, 65 assertions, zero failures. |
-| Environment limitations | The Compose model passed validation. A Docker daemon was inaccessible here. Live database checks used isolated native PostgreSQL. Docker startup, actual named volume retention, Testcontainers startup, the desktop Postman UI and the personal Codespace port proxy were not exercised. |
+| Pre-change audit | 97 passed. The stored MediQueue result had 8 rows, 100 total weight and a 75.0 score. It was unchanged after applying V2. |
+| Maven on Java 21 with isolated native PostgreSQL 17.12 | `mvn clean test` and `mvn clean verify` each passed 177 tests. 40 scoring, 57 existing API/persistence, 31 Gemini client and 49 AI workflow cases. Zero failures, errors or skips. |
+| Retry a stored v1 failure | The real SDK, a local test endpoint and PostgreSQL exercised a v3 prompt retry on the original evaluation, one simulated generation and an unchanged saved score. |
+| Postman via Newman (v1) | Default mode 25 requests and 71 assertions. Disabled mode 26 and 73. Against an automated local provider stand-in 28 and 82. No failures. |
+| Restart check | PostgreSQL retained JSONB. Reloading after both server restarts with AI disabled returned the same report. No extra provider call. |
+| Saved Gemini report | A read-only check after restart found a completed MediQueue Gemini report with 1,024 input tokens, 2,152 output tokens, 13 fields and eight rating critiques. No repeat generation was needed. This single sample does not establish reliability or business accuracy. |
+
+The PostgreSQL, rollback and conflict verification from Phase III remains in [the persistence guide](docs/phase-3-database.md).
 
 ## Implementation and next phase
 
@@ -155,12 +265,14 @@ The suite overrides both datasource and Flyway settings and creates a new random
 | Phase II | Spring Boot 4.2.0, MVC, Tomcat, Jackson and Jakarta Validation with Apache BVal. Controllers bind JSON and delegate to a service. |
 | Phase III | [ValidationService](src/main/java/com/premisefold/service/ValidationService.java) coordinates scoring and a single transaction. [Persistence types](src/main/java/com/premisefold/persistence) keep JPA away from the domain. Spring Data and Hibernate use HikariCP, JDBC and PostgreSQL. |
 | Schema | [Flyway V1](src/main/resources/db/migration/V1__create_validation_schema.sql) creates startup_ideas, validation_results and evaluation_breakdowns on first start. Hibernate validates. Add new migrations for later changes. |
+| Phase IV | [Analysis service](src/main/java/com/premisefold/ai/AiAnalysisService.java), Google Gen AI Java SDK 2.10.0, OkHttp 4.12.0, Jackson, Jakarta Validation and PostgreSQL JSONB via [Flyway V2](src/main/resources/db/migration/V2__create_ai_analyses.sql). |
+| Phase V | [React and TypeScript](frontend/src) via Vite, React Router, TanStack Query, React Hook Form, Zod, Tailwind CSS and Recharts. Tests use Vitest, Testing Library and Playwright. |
 
-The next phase can associate separate structured AI analysis with an evaluation UUID after the scoring transaction commits. It has not started. Public deployment requires identity and ownership controls for saved information first.
+See the [Phase V guide](docs/phase-5-frontend.md) for the end-to-end demonstration. Authentication, per-user ownership and abuse controls are prerequisites for public deployment.
 
 ## Input and scoring
 
-The [demo](src/main/java/com/premisefold/app/Main.java) constructs the following profile. Phase I requires meaningful text in all seven existing fields, including industry.
+The [console](src/main/java/com/premisefold/app/Main.java) and the new example route share [the same fictional input](src/main/java/com/premisefold/model/MediQueue.java) and use the following profile. Phase I requires meaningful text in all seven existing fields, including industry.
 
 | Field | Fictional value |
 | --- | --- |

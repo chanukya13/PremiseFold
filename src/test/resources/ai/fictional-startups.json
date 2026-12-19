@@ -1,0 +1,97 @@
+[
+  {
+    "startupName": "MediQueue",
+    "problem": "Patients experience long waiting times at clinics.",
+    "solution": "A digital appointment booking and queue management platform.",
+    "targetCustomers": "Small and medium-sized clinics",
+    "country": "India",
+    "industry": "Healthcare software",
+    "revenueModel": "Monthly subscription paid by clinics.",
+    "ratings": {
+      "problemSeverity": 9,
+      "marketDemand": 8,
+      "willingnessToPay": 7,
+      "competitiveDifferentiation": 6,
+      "technicalFeasibility": 8,
+      "businessModelViability": 7,
+      "customerAccessibility": 6,
+      "executionReadiness": 7
+    }
+  },
+  {
+    "startupName": "BorrowLane",
+    "problem": "Households rarely use expensive repair tools.",
+    "solution": "Let verified neighbors offer tool rentals with local handoff.",
+    "targetCustomers": "Apartment residents",
+    "country": "India",
+    "industry": "Consumer marketplace",
+    "revenueModel": "Booking fee for each rental.",
+    "ratings": {
+      "problemSeverity": 7,
+      "marketDemand": 8,
+      "willingnessToPay": 5,
+      "competitiveDifferentiation": 5,
+      "technicalFeasibility": 8,
+      "businessModelViability": 6,
+      "customerAccessibility": 4,
+      "executionReadiness": 5
+    }
+  },
+  {
+    "startupName": "ReadRelay",
+    "problem": "Tutors lack visibility into reading practice between sessions.",
+    "solution": "Short voice notes with a weekly teacher review.",
+    "targetCustomers": "Independent reading tutors",
+    "country": "Kenya",
+    "industry": "Education technology",
+    "revenueModel": "Monthly fee per tutor.",
+    "ratings": {
+      "problemSeverity": 7,
+      "marketDemand": 6,
+      "willingnessToPay": 4,
+      "competitiveDifferentiation": 6,
+      "technicalFeasibility": 6,
+      "businessModelViability": 5,
+      "customerAccessibility": 7,
+      "executionReadiness": 6
+    }
+  },
+  {
+    "startupName": "SomethingBetter",
+    "problem": "Things take too long.",
+    "solution": "An app for improving tasks.",
+    "targetCustomers": "Everyone",
+    "country": "Undecided",
+    "industry": "Software",
+    "revenueModel": "To be decided.",
+    "ratings": {
+      "problemSeverity": 5,
+      "marketDemand": 5,
+      "willingnessToPay": 5,
+      "competitiveDifferentiation": 5,
+      "technicalFeasibility": 5,
+      "businessModelViability": 5,
+      "customerAccessibility": 5,
+      "executionReadiness": 5
+    }
+  },
+  {
+    "startupName": "PerfectPantry",
+    "problem": "Grocers discard items approaching expiry.",
+    "solution": "A dashboard to match near-expiry stock to restaurants.",
+    "targetCustomers": "Independent grocers",
+    "country": "Brazil",
+    "industry": "Food logistics",
+    "revenueModel": "Per-store subscription.",
+    "ratings": {
+      "problemSeverity": 10,
+      "marketDemand": 10,
+      "willingnessToPay": 10,
+      "competitiveDifferentiation": 10,
+      "technicalFeasibility": 10,
+      "businessModelViability": 10,
+      "customerAccessibility": 10,
+      "executionReadiness": 10
+    }
+  }
+]

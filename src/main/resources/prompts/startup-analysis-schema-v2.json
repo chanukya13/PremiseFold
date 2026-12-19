@@ -1,0 +1,160 @@
+{
+  "type": "object",
+  "properties": {
+    "executiveSummary": {
+      "type": "object",
+      "properties": {
+        "summary": { "type": "string" },
+        "mainOpportunity": { "type": "string" },
+        "mainConcern": { "type": "string" },
+        "validationReadiness": { "type": "string" }
+      },
+      "required": ["summary", "mainOpportunity", "mainConcern", "validationReadiness"],
+      "additionalProperties": false
+    },
+    "problemAnalysis": { "type": "string" },
+    "marketAnalysis": { "type": "string" },
+    "customerAnalysis": { "type": "string" },
+    "competitiveAnalysis": { "type": "string" },
+    "revenueModelAnalysis": { "type": "string" },
+    "swotAnalysis": {
+      "type": "object",
+      "properties": {
+        "strengths": {
+          "type": "array",
+          "items": { "type": "string" }
+        },
+        "weaknesses": {
+          "type": "array",
+          "items": { "type": "string" }
+        },
+        "opportunities": {
+          "type": "array",
+          "items": { "type": "string" }
+        },
+        "threats": {
+          "type": "array",
+          "items": { "type": "string" }
+        }
+      },
+      "required": ["strengths", "weaknesses", "opportunities", "threats"],
+      "additionalProperties": false
+    },
+    "risks": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "category": {
+            "type": "string",
+            "enum": ["MARKET", "FINANCIAL", "TECHNICAL", "OPERATIONAL", "REGULATORY", "COMPETITIVE", "ADOPTION"]
+          },
+          "severity": {
+            "type": "string",
+            "enum": ["LOW", "MEDIUM", "HIGH"]
+          },
+          "description": { "type": "string" },
+          "reason": { "type": "string" },
+          "mitigation": { "type": "string" }
+        },
+        "required": ["category", "severity", "description", "reason", "mitigation"],
+        "additionalProperties": false
+      }
+    },
+    "scoringCritique": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "factor": {
+            "type": "string",
+            "enum": ["problemSeverity", "marketDemand", "willingnessToPay", "competitiveDifferentiation", "technicalFeasibility", "businessModelViability", "customerAccessibility", "executionReadiness"]
+          },
+          "founderRating": {
+            "type": "integer"
+          },
+          "evidenceAvailable": {
+            "type": "string",
+            "enum": ["FOUNDER_INPUT_ONLY"]
+          },
+          "potentialOverconfidence": { "type": "string" },
+          "missingInformation": { "type": "string" },
+          "validationMethod": { "type": "string" }
+        },
+        "required": ["factor", "founderRating", "evidenceAvailable", "potentialOverconfidence", "missingInformation", "validationMethod"],
+        "additionalProperties": false
+      }
+    },
+    "assumptions": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "statement": { "type": "string" },
+          "whyItMatters": { "type": "string" },
+          "evidenceAvailable": {
+            "type": "string",
+            "enum": ["FOUNDER_INPUT_ONLY"]
+          },
+          "evidenceMissing": { "type": "string" },
+          "validationExperiment": { "type": "string" },
+          "priority": {
+            "type": "string",
+            "enum": ["LOW", "MEDIUM", "HIGH"]
+          }
+        },
+        "required": ["statement", "whyItMatters", "evidenceAvailable", "evidenceMissing", "validationExperiment", "priority"],
+        "additionalProperties": false
+      }
+    },
+    "validationRoadmap": {
+      "type": "object",
+      "properties": {
+        "immediate": {
+          "type": "object",
+          "properties": {
+            "action": { "type": "string" },
+            "experimentTarget": { "type": "string" }
+          },
+          "required": ["action", "experimentTarget"],
+          "additionalProperties": false
+        },
+        "firstWeek": {
+          "type": "object",
+          "properties": {
+            "action": { "type": "string" },
+            "experimentTarget": { "type": "string" }
+          },
+          "required": ["action", "experimentTarget"],
+          "additionalProperties": false
+        },
+        "firstMonth": {
+          "type": "object",
+          "properties": {
+            "action": { "type": "string" },
+            "experimentTarget": { "type": "string" }
+          },
+          "required": ["action", "experimentTarget"],
+          "additionalProperties": false
+        }
+      },
+      "required": ["immediate", "firstWeek", "firstMonth"],
+      "additionalProperties": false
+    },
+    "aiVerdict": {
+      "type": "object",
+      "properties": {
+        "recommendation": { "type": "string" },
+        "reasoning": { "type": "string" }
+      },
+      "required": ["recommendation", "reasoning"],
+      "additionalProperties": false
+    },
+    "limitations": {
+      "type": "array",
+      "items": { "type": "string" }
+    }
+  },
+  "required": ["executiveSummary", "problemAnalysis", "marketAnalysis", "customerAnalysis", "competitiveAnalysis", "revenueModelAnalysis", "swotAnalysis", "risks", "scoringCritique", "assumptions", "validationRoadmap", "aiVerdict", "limitations"],
+  "additionalProperties": false
+}

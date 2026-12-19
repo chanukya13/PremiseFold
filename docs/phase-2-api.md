@@ -1,6 +1,8 @@
-# PremiseFold HTTP API · v1 · Phase III
+# PremiseFold HTTP API · v1 · Phase IV
 
-A founder supplies a startup profile and eight self-ratings. The service returns a repeatable, explainable assessment. Each successful POST stores a private evaluation in PostgreSQL. There is no user authentication or ownership check. Restrict access to the developer. The examples below are fictional.
+A founder supplies a startup profile and eight self-ratings. The service returns a repeatable, explainable assessment. Each successful evaluation POST stores a private evaluation in PostgreSQL. There is no user authentication or ownership check. Restrict access to the developer. The examples below are fictional.
+
+See the [AI analysis API](phase-4-api.md) for `POST` and `GET /api/v1/validation/{id}/ai-analysis`, safe retry behavior, private setup and the client contract. No Gemini request occurs during scoring.
 
 ## Connect
 
@@ -204,7 +206,7 @@ The summary contains no profile descriptions or breakdown. Use its ID to request
 
 ## DELETE /api/v1/validation/{id}
 
-This destructive operation removes a result, its factors and its exclusive startup snapshot. No body is required. Success returns 204 with an empty body. Do not parse JSON for a 204. Invalid IDs return 400. A missing or already deleted UUID returns 404. Never use a real evaluation as a deletion test.
+This destructive operation removes a result, its factors, its AI analysis if present and its exclusive startup snapshot. No body is required. Success returns 204 with an empty body. Do not parse JSON for a 204. Invalid IDs return 400. A missing or already deleted UUID returns 404. Never use a real evaluation as a deletion test.
 
 The following block creates a separate disposable record and checks that its ID differs from the first. The last two GETs should produce 404 and 200 respectively. The first evaluation is retained.
 
@@ -326,7 +328,7 @@ Example for an unexpected programming error
 
 ## Postman and Codespaces
 
-1. Import [the collection](postman/PremiseFold-Phase-II.postman_collection.json) and [the local environment](postman/PremiseFold-Local.postman_environment.json). Select **PremiseFold Local**. The imported Phase III collection keeps its previous filename. Set `baseUrl` with no trailing slash and leave `evaluationId` empty until the first successful POST.
+1. Keep `aiMode` at `off` for routine testing. Import [the collection](postman/PremiseFold-Phase-II.postman_collection.json) and [the local environment](postman/PremiseFold-Local.postman_environment.json). Select **PremiseFold Local**. The imported Phase IV collection keeps its previous filename. Set `baseUrl` with no trailing slash and leave `evaluationId` empty until the first successful POST.
 2. Start with **Health check**, press **Send** and inspect the status, time, JSON and test results. Then run the criteria and MediQueue requests. Run the full collection in order. It saves the main evaluationId, checks history, creates a second disposable copy and deletes only that copy using a run-local ID. The original remains in history after the run. To exercise deletion, use the collection runner. The collection also checks expected failures. The invalid cases succeed as tests when their response matches the expected error.
 3. In Codespaces, curl inside the same machine works directly with the loopback address. For a browser open the **Ports** tab, choose **Forward a Port** if 8080 is absent, enter the running port, keep **Visibility** set to **Private** and copy the forwarded address. No public access is required.
 4. On a desktop with local port forwarding, use the actual forwarded localhost port. For a remote Postman client, use the forwarded HTTPS origin as `baseUrl` only when authorized. GitHub's private port proxy requires authentication outside the signed-in browser. Follow [GitHub's private port instructions](https://docs.github.com/en/codespaces/developing-in-a-codespace/forwarding-ports-in-your-codespace#using-postman-to-access-a-forwarded-port) for the `X-GitHub-Token` header. Limit it to the verified private forwarded host and keep it in a local secret store. Never save a token to this collection, the shared environment or Git. The Codespaces session token changes after restart. When in doubt use the Codespaces terminal.

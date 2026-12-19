@@ -37,3 +37,16 @@ postgres-data/
 *.dump
 *.pgpass
 .pgpass
+
+# Local AI credentials and private analysis exports
+.gemini/
+gemini-key*
+ai-reports/
+
+# Frontend dependencies, build and browser test artifacts
+node_modules/
+dist/
+coverage/
+playwright-report/
+test-results/
+*.tsbuildinfo

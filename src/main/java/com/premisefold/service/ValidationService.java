@@ -3,11 +3,13 @@ package com.premisefold.service;
 import com.premisefold.dto.EvaluationCriteriaResponse;
 import com.premisefold.dto.StartupValidationRequest;
 import com.premisefold.dto.StartupValidationResponse;
+import com.premisefold.dto.ValidationExample;
 import com.premisefold.dto.ValidationHistory;
 import com.premisefold.enums.EvaluationFactor;
 import com.premisefold.enums.ValidationCategory;
 import com.premisefold.exception.EvaluationNotFoundException;
 import com.premisefold.exception.InvalidInputException;
+import com.premisefold.model.MediQueue;
 import com.premisefold.model.StartupIdea;
 import com.premisefold.model.ValidationInput;
 import com.premisefold.model.ValidationResult;
@@ -51,6 +53,17 @@ public class ValidationService {
         return new EvaluationCriteriaResponse(VERSION, InputValidator.MIN_RATING, InputValidator.MAX_RATING,
                 "Sum (whole rating / 10.0) x weight for all factors.",
                 "Select the first minimumScore at or below the unrounded score.", factors, bands, LIMITATIONS);
+    }
+
+    public ValidationExample example() {
+        ValidationResult result = engine.evaluate(MediQueue.example());
+        StartupIdea idea = result.idea();
+        var rows = result.breakdown().stream()
+                .map(row -> new StartupValidationResponse.Row(EvaluationMapper.key(row.factor()),
+                        row.factor().label(), row.rating(), row.weight(), row.contribution()))
+                .toList();
+        return new ValidationExample(idea.getName(), idea.getIndustry(), idea.getCountry(),
+                result.totalScore(), result.category().label(), rows);
     }
 
     @Transactional
