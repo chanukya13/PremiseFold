@@ -75,7 +75,9 @@ curl -sS -o /dev/null -w 'API HTTP %{http_code}\n' http://127.0.0.1:5173/api/v1/
 curl -sS -o /dev/null -w 'History HTTP %{http_code}\n' 'http://127.0.0.1:5173/api/v1/validation/history?size=1'
 ```
 
-Expect 200 for both. A 502 from Vite points to the connection to Spring. Compare the port in the message with the Spring startup log. If health returns 200 and history reports 503 with a storage error, check `docker compose ps premisefold-db` and start the existing service with `docker compose up -d --wait premisefold-db` if stopped. Preserve the existing database volume and password.
+Expect 200 for both. A 502 from Vite points to the connection to Spring. Compare the port in the message with the Spring startup log. If health returns 200 and history reports 503 with a storage error, run `docker compose ps -a premisefold-db` in the same terminal to see stopped containers too. Run `bash scripts/website.sh --gemini` to recover the workspace.
+
+If Docker reports `runc create failed: container with given ID already exists`, the launcher checks the stopped container's data mount. It attempts one replacement of the database container only when the project's expected named volume exists and no running container is using it. If those checks fail, it stops. Keep your existing password and volume. Never use `docker compose down -v` to fix a startup problem. Run `bash scripts/tests/database-start.sh` to test these decisions with simulated Docker responses.
 
 If you see **Missing DB_PASSWORD**, restore the original local `.env` or provide the existing password through a private environment variable. A new password in a file cannot change the password of a previously initialized PostgreSQL role. Preserve the volume and your existing evaluations. See the [startup checks](docs/phase-3-debugging-guide.md#fresh-terminal-checks).
 

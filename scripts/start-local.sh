@@ -39,8 +39,34 @@ if [[ "$mode" != --database-only ]] && (exec 3<>"/dev/tcp/127.0.0.1/$PORT") 2>/d
   fail "Port $PORT is busy. Check the running terminal before starting another server."
 fi
 
+start_database() {
+  local output id info status project volume users
+  if output=$(docker compose up -d --wait premisefold-db 2>&1); then
+    printf '%s\n' "$output"
+    return 0
+  fi
+  printf '%s\n' "$output" >&2
+  # A resumed Codespace can have stale runtime state for a stopped container.
+  # Other Docker errors, including unhealthy databases, must not trigger a replacement.
+  [[ "$output" == *'runc create failed: container with given ID already exists'* ]] || return 1
+  id=$(docker compose ps --all --quiet premisefold-db) || return 1
+  [[ "$id" =~ ^[0-9a-f]{12,64}$ ]] || return 1
+  info=$(docker container inspect --format \
+    '{{.State.Status}} {{index .Config.Labels "com.docker.compose.project"}} {{range .Mounts}}{{if and (eq .Type "volume") (eq .Destination "/var/lib/postgresql/data")}}{{.Name}}{{end}}{{end}}' \
+    "$id") || return 1
+  read -r status project volume <<< "$info"
+  [[ "$status" == created || "$status" == exited ]] || return 1
+  [[ -n "$project" && "$volume" == "${project}_premisefold_pg17" ]] || return 1
+  docker volume inspect "$volume" >/dev/null || return 1
+  users=$(docker ps --quiet --filter "volume=$volume") || return 1
+  [[ -z "$users" ]] || return 1
+
+  echo "Docker ID conflict. Recreating the stopped database container with its existing volume $volume."
+  docker compose up -d --no-deps --force-recreate --wait premisefold-db
+}
+
 echo "Database password loaded. Checking PostgreSQL."
-docker compose up -d --wait premisefold-db || fail 'PostgreSQL failed to start. Check Docker and docker compose ps premisefold-db. Keep the existing volume and password.'
+start_database || fail 'PostgreSQL failed to start. In this terminal run docker compose ps -a premisefold-db. Keep the existing volume and password.'
 if [[ "$mode" == --database-only ]]; then exit 0; fi
 
 if [[ "${1:-}" == --gemini ]]; then
