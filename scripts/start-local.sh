@@ -9,8 +9,12 @@ fail() {
   exit 1
 }
 
-if (( $# > 1 )) || [[ -n "${1:-}" && "$1" != --gemini ]]; then
-  fail 'Usage: bash scripts/start-local.sh [--gemini]'
+mode=foreground
+case "${1:-}" in
+  --database-only|--background) mode=$1; shift ;;
+esac
+if (( $# > 1 )) || [[ -n "${1:-}" && "$1" != --gemini ]] || [[ "$mode" == --database-only && $# != 0 ]]; then
+  fail 'Usage: bash scripts/start-local.sh [--background] [--gemini] or bash scripts/start-local.sh --database-only'
 fi
 
 # Keep the requested port and existing shell secrets if .env contains blank defaults.
@@ -31,23 +35,42 @@ export GEMINI_ENABLED=false
 if [[ ! "$PORT" =~ ^[1-9][0-9]{0,4}$ ]] || (( PORT > 65535 )); then
   fail 'Invalid HTTP port.'
 fi
-if (exec 3<>"/dev/tcp/127.0.0.1/$PORT") 2>/dev/null; then
+if [[ "$mode" != --database-only ]] && (exec 3<>"/dev/tcp/127.0.0.1/$PORT") 2>/dev/null; then
   fail "Port $PORT is busy. Check the running terminal before starting another server."
 fi
 
 echo "Database password loaded. Checking PostgreSQL."
-docker compose up -d --wait premisefold-db
+docker compose up -d --wait premisefold-db || fail 'PostgreSQL failed to start. Check Docker and docker compose ps premisefold-db. Keep the existing volume and password.'
+if [[ "$mode" == --database-only ]]; then exit 0; fi
 
 if [[ "${1:-}" == --gemini ]]; then
   GEMINI_API_KEY="${previous_key:-${GEMINI_API_KEY:-}}"
   if [[ -z "$GEMINI_API_KEY" && -t 0 ]]; then
-    read -rs -p 'Enter the Gemini key to start Spring Boot (input hidden): ' GEMINI_API_KEY
+    prompt='Enter the Gemini key to start Spring Boot (input hidden): '
+    if [[ "$mode" == --background ]]; then
+      prompt='Enter the Gemini key (hidden), or press Enter to use scoring and saved reports: '
+    fi
+    read -rs -p "$prompt" GEMINI_API_KEY
     echo
   fi
-  [[ "$GEMINI_API_KEY" =~ [^[:space:]] ]] || fail 'Missing Gemini key. Omit --gemini to use scoring only.'
-  export GEMINI_API_KEY GEMINI_ENABLED=true
+  if [[ "$GEMINI_API_KEY" =~ [^[:space:]] ]]; then
+    export GEMINI_API_KEY GEMINI_ENABLED=true
+  elif [[ "$mode" == --background ]]; then
+    echo 'No Gemini key provided. Scoring and saved reports will still work.'
+  else
+    fail 'Missing Gemini key. Omit --gemini to use scoring only.'
+  fi
 fi
 
 echo "Starting PremiseFold on port $PORT. Gemini enabled = $GEMINI_ENABLED"
+if [[ "$mode" == --background ]]; then
+  umask 077
+  state="${XDG_CACHE_HOME:-$HOME/.cache}/premisefold"
+  mkdir -p "$state"
+  nohup setsid mvn -B -Dpremisefold.launcher=website spring-boot:run \
+    </dev/null >"$state/spring.log" 2>&1 &
+  echo "$!" > "$state/spring.pid"
+  exit 0
+fi
 echo "Wait for Started PremiseFoldApplication before opening the website."
 exec mvn spring-boot:run

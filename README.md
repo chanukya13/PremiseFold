@@ -28,22 +28,24 @@ This release continues on **phase-2-spring-boot**. If the status is clean and yo
 
 Use the repository root with the original private database settings. A fresh installation needs the [setup below](#start-the-database-and-api) first. Use Java 21, Node 24 and npm 11.
 
-**Terminal 1** starts PostgreSQL and Spring. Leave this running after the startup message. Existing AI reports remain readable when new generation is disabled.
+In a Linux Codespace run `npm --prefix frontend ci` once at first setup and when the lockfile changes. To switch from the older two-terminal setup, press Ctrl+C in the Vite and Spring terminals once. Leave PostgreSQL and the private `.env` intact.
 
 ```bash
 cd /workspaces/PremiseFold
-PORT=8081 bash scripts/start-local.sh
+bash scripts/website.sh --gemini
 ```
 
-To enable new requests, use `PORT=8081 bash scripts/start-local.sh --gemini` in place of the last command. Never put the Gemini key in frontend files.
+If prompted, enter the key privately in the terminal or press Enter to continue without new AI reports. Omit `--gemini` to start with just scoring, history and saved reports. The [launcher](scripts/website.sh) starts missing services, checks the website, Spring Boot, a real history query and sample scoring, and reports Gemini configuration without sending an idea. Open the site when the checks pass. **Settings → Workspace status** rechecks the backend, database and local Gemini configuration without using provider quota.
 
-**Terminal 2** starts the React app. Run `npm ci` at first setup and when the lockfile changes.
+Servers started by the launcher keep running after the terminal closes. Run the same command after the Codespace stops and resumes. The launcher reuses healthy servers without changing their configuration. If it reports that an existing foreground process was reused, keep its terminal open.
 
-```bash
-cd /workspaces/PremiseFold
-npm --prefix frontend ci
-npm --prefix frontend run dev
-```
+| Command from the project root | Effect |
+| --- | --- |
+| `bash scripts/website.sh status` | Check the running services without starting them. |
+| `bash scripts/website.sh stop` | Stop only the two background processes this launcher owns. PostgreSQL stays up. |
+| `bash scripts/website.sh --gemini` | Start or recover the workspace. To change Gemini mode or pick up new Java code, stop the existing servers first. |
+
+For foreground development, run `PORT=8081 bash scripts/start-local.sh --gemini` and `npm --prefix frontend run dev` in separate terminals and leave them open. The background launcher uses API port 8081 unless you set `API_PORT` or `PORT` in the shell. Keep credentials in the backend only.
 
 Open **Ports → 5173 → Open in Browser** with **Private** visibility. Use **Dashboard → Validation history → MediQueue → View AI analysis** for a saved demo without a new provider request. **Validate your idea** starts a fresh evaluation. The sample report on the landing page makes a read-only request to `GET /api/v1/validation/example` and does not add a history entry.
 
@@ -185,7 +187,8 @@ An illustrative subset of the response follows. The report includes separate opp
 
 | Method | Path | Purpose and success status |
 | --- | --- | --- |
-| GET | `/api/v1/health` | Application liveness, 200. Use history to check database access. |
+| GET | `/api/v1/health` | Spring Boot liveness only. |
+| GET | `/api/v1/health/ready` | Checks PostgreSQL and returns local Gemini configuration status. No idea, key or provider call is involved. |
 | GET | `/api/v1/validation/criteria` | Live factors, limits and bands, 200 |
 | POST | `/api/v1/validation/evaluate` | Score and commit a new snapshot, 200 for API compatibility |
 | GET | `/api/v1/validation/{id}` | Stored result and original profile, 200 |

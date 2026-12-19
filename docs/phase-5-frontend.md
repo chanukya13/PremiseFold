@@ -8,6 +8,10 @@ Use the existing checkout of `phase-2-spring-boot`. Open **File → Open Folder 
 
 Use JDK 21, Maven, Docker Compose, Node 24 and npm 11. Keep your existing private repository-root `.env`. For a first database, follow [the database instructions](../README.md#start-the-database-and-api). The frontend has no secrets.
 
+For a Linux Codespace with dependencies installed, use [the workspace launcher](../README.md#run-the-website-in-the-existing-codespace). Run `bash scripts/website.sh --gemini` from the project root when starting or resuming. The launcher waits for PostgreSQL and Spring, then checks history through Vite. Its private logs are in `${XDG_CACHE_HOME:-$HOME/.cache}/premisefold/`. Use `bash scripts/website.sh status` to check service availability. To change the backend mode, stop the background servers with `bash scripts/website.sh stop` first.
+
+### Optional foreground development
+
 **Terminal 1** runs Spring with retrieval and scoring available even when generation is disabled.
 
 ```bash
@@ -88,7 +92,8 @@ The [Vite configuration](../frontend/vite.config.ts) proxies `/api/v1/` to loopb
 
 | Under /api/v1 | View and behavior |
 | --- | --- |
-| GET /health | Dashboard health status. A successful check alone does not establish database or provider health. |
+| GET /health | Dashboard liveness status. |
+| GET /health/ready | Settings checks the database connection and local Gemini configuration. It cannot verify provider availability, credentials or remaining quota. |
 | GET /validation/criteria | Questionnaire, landing factors and methodology. Server key, label, weight, range and ordered bands are authoritative. |
 | GET /validation/example | New read-only worked example. Uses [MediQueue.example](../src/main/java/com/premisefold/model/MediQueue.java) and the unchanged engine. No ID, timestamp, write, AI call or lookup of a user's data. |
 | POST /validation/evaluate | Receives the seven text fields and integer ratings keyed by factor. Returns the saved UUID and snapshot. |
@@ -101,7 +106,7 @@ The [Vite configuration](../frontend/vite.config.ts) proxies `/api/v1/` to loopb
 ## Where to debug
 
 - [App.tsx](../frontend/src/App.tsx) selects the page. [Shell.tsx](../frontend/src/layouts/Shell.tsx) owns navigation. [Preferences.tsx](../frontend/src/components/Preferences.tsx) manages theme, device motion and local storage fallback. Text returned by Spring is rendered as React text. There is no HTML injection path for model output.
-- [contracts.ts](../frontend/src/api/contracts.ts) defines Zod boundaries and inferred types. [client.ts](../frontend/src/api/client.ts) checks UUIDs, rejects mismatched report IDs and parses the safe API envelope. [queries.ts](../frontend/src/api/queries.ts) defines query keys, freshness and retry policy. Browser requests use no-store and no mutation retries.
+- [contracts.ts](../frontend/src/api/contracts.ts) defines Zod boundaries and inferred types. [client.ts](../frontend/src/api/client.ts) checks UUIDs, rejects mismatched report IDs and parses the safe API envelope. [queries.ts](../frontend/src/api/queries.ts) defines query keys, freshness and retry policy. Reads have a 15-second timeout. The app retries transient connection errors with backoff and checks failed queries again on window focus. Mutations are never replayed automatically.
 - [Wizard.tsx](../frontend/src/pages/Wizard.tsx) validates each step, keeps zero distinct from missing and locks submission. [factors.ts](../frontend/src/features/factors.ts) holds short labels and founder guidance. It stores no weights. Submitting again after a lost response may duplicate an evaluation. Check history before a manual retry because the evaluation API has no idempotency key.
 - [Results.tsx](../frontend/src/pages/Results.tsx) renders the saved score and limitations even when AI is unavailable. [Charts.tsx](../frontend/src/components/Charts.tsx) scales each bar against the largest factor weight. [ProfileChart.tsx](../frontend/src/components/ProfileChart.tsx) shows the eight raw ratings on a common 0–10 scale. No browser code computes the authoritative score.
 - [AnalysisAction.tsx](../frontend/src/features/AnalysisAction.tsx) checks the evaluation UUID again after consent and opens the finished report automatically if the founder stays on the results page. Revisiting a score still shows a link to its saved report. The browser retries transient status reads twice and checks for a saved result if the POST response is lost. It never automatically repeats the POST. A processing record triggers a status GET every 3.5 seconds during the 180-second server lease. The [backend](phase-4-debugging-guide.md#follow-execution-with-a-debugger) handles brief provider outages. A failed or expired attempt requires fresh consent to start a new generation.
@@ -110,6 +115,8 @@ The [Vite configuration](../frontend/vite.config.ts) proxies `/api/v1/` to loopb
 
 | Symptom | Check |
 | --- | --- |
+| Browser shows a 404 on the forwarded address before PremiseFold loads | In a Linux Codespace run `bash scripts/website.sh` at the project root. It checks the local history page and starts missing services in the background. Use `--gemini` for new reports. When it reports that the website is serving, use **Ports → 5173 → Open in Browser**. If the port is missing, add 5173 with HTTP protocol and Private visibility. |
+| Website stops after closing its terminal | Stop the foreground Vite command with Ctrl+C and run `bash scripts/website.sh`. Check with `bash scripts/website.sh status`. To stop the background website and API, run `bash scripts/website.sh stop`. After the Codespace itself stops, rerun the launcher to start both services. |
 | Server already running | Use `curl -fsS http://127.0.0.1:8081/api/v1/health` in a second terminal. Use the existing server if correct. Set a different PORT and matching API_PORT if needed. |
 | Landing sample fails | Check `/api/v1/validation/example` on Spring and the frontend port. A running older Java process must be restarted after updating the branch. Check Ports visibility, the proxy port and the response content type. |
 | 400 or invalid form | Inspect the field name, blank text, whole ratings and all eight criterion keys. The first field error is displayed. Avoid logging request bodies. |

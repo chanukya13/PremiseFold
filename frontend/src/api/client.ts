@@ -15,18 +15,28 @@ const apiError = z.object({
   fieldErrors: z.record(z.string(), z.string()).optional(),
 })
 async function request<T>(path: string, contract: z.ZodType<T>, init: RequestInit = {}): Promise<T> {
+  // Bound stalled reads, including a response whose body never finishes.
+  // Writes may already have reached Spring. Never retry or cut them off here.
+  const deadline = !init.method || init.method === 'GET' ? AbortSignal.timeout(15_000) : null
+  const signal = deadline && init.signal ? AbortSignal.any([init.signal, deadline]) : deadline ?? init.signal
   let response: Response
+  let value: unknown
   try {
     response = await fetch('/api/v1/' + path, {
       cache: 'no-store',
       ...init,
+      signal,
       headers: { Accept: 'application/json', ...init.headers },
+    })
+    value = response.status === 204 ? undefined : await response.json().catch((error: unknown) => {
+      if (signal?.aborted) throw error
+      return null
     })
   } catch (error) {
     if (init.signal?.aborted) throw error
+    if (deadline?.aborted) throw new ApiError('The server took too long to respond.', 504)
     throw new ApiError('Connection lost. Check that PremiseFold is running.')
   }
-  const value: unknown = response.status === 204 ? undefined : await response.json().catch(() => null)
   if (!response.ok) {
     const parsed = apiError.safeParse(value)
     throw new ApiError(
@@ -63,6 +73,11 @@ async function readAnalysis(id: string, signal?: AbortSignal) {
 export const api = {
   health: (signal?: AbortSignal) =>
     request('health', z.object({ status: z.literal('UP'), application: z.string() }), { signal }),
+  readiness: (signal?: AbortSignal) =>
+    request('health/ready', z.object({
+      database: z.literal('UP'),
+      gemini: z.enum(['CONFIGURED', 'DISABLED', 'MISCONFIGURED']),
+    }), { signal }),
   criteria: (signal?: AbortSignal) => request('validation/criteria', schema.criteria, { signal }),
   example: (signal?: AbortSignal) => request('validation/example', schema.example, { signal }),
   history: (page: number, size: number, signal?: AbortSignal) =>

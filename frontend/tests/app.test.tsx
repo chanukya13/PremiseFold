@@ -96,6 +96,14 @@ describe('the API boundary', () => {
     expect(() => api.find('../history')).toThrow('invalid')
     expect(fetch).not.toHaveBeenCalled()
   })
+  it('bounds a stalled read without a deadline on a submission', async () => {
+    const timeout = vi.spyOn(AbortSignal, 'timeout').mockReturnValue(AbortSignal.abort())
+    vi.stubGlobal('fetch', vi.fn().mockRejectedValue(new Error('connection lost')))
+    await expect(api.example()).rejects.toMatchObject({ status: 504 })
+    await expect(api.evaluate(input)).rejects.toMatchObject({ status: 0 })
+    expect(timeout).toHaveBeenCalledExactlyOnceWith(15_000)
+    expect(fetch).toHaveBeenCalledTimes(2)
+  })
   it('treats only 404 as absent for a saved analysis', async () => {
     vi.stubGlobal(
       'fetch',
@@ -137,13 +145,23 @@ describe('validation history connectivity', () => {
     expect(history).toHaveBeenCalledTimes(2)
     expect(screen.queryByRole('alert')).toBeNull()
   })
-  it('preserves a database error without reporting an empty history or a port problem', async () => {
+  it('reconnects after a brief storage failure', async () => {
+    const history = vi.spyOn(api, 'history')
+      .mockRejectedValueOnce(new ApiError('Storage is temporarily unavailable.', 503))
+      .mockResolvedValue({ items: [], totalPages: 0, page: 0, size: 6, totalElements: 0 })
+    openHistory()
+    expect(await screen.findByText(/Storage.*Reconnecting automatically/)).toBeVisible()
+    expect(screen.queryByText('No validations yet')).toBeNull()
+    expect(await screen.findByText('No validations yet')).toBeVisible()
+    expect(history).toHaveBeenCalledTimes(2)
+  })
+  it('surfaces persistent storage errors after two retries', async () => {
     const history = vi.spyOn(api, 'history')
       .mockRejectedValue(new ApiError('Storage is temporarily unavailable.', 503))
     openHistory()
-    expect(await screen.findByRole('alert')).toHaveTextContent('Storage is temporarily unavailable.')
+    expect(await screen.findByRole('alert', {}, { timeout: 6000 })).toHaveTextContent('Storage is temporarily unavailable.')
     expect(screen.queryByText(/Reconnecting automatically|No validations yet/)).toBeNull()
-    expect(history).toHaveBeenCalledTimes(1)
+    expect(history).toHaveBeenCalledTimes(3)
   })
 })
 describe('consent and generation', () => {
@@ -302,6 +320,9 @@ describe('consent and generation', () => {
   })
 })
 it('stores only display preferences, respects the system and resets them', async () => {
+  const readiness = vi.spyOn(api, 'readiness')
+    .mockResolvedValueOnce({ database: 'UP', gemini: 'DISABLED' })
+    .mockResolvedValue({ database: 'UP', gemini: 'CONFIGURED' })
   vi.stubGlobal('matchMedia', (query: string) => ({
     matches: query.includes('dark'),
     addEventListener: vi.fn(),
@@ -309,10 +330,17 @@ it('stores only display preferences, respects the system and resets them', async
   }))
   const user = userEvent.setup()
   render(
-    <Preferences>
-      <Settings />
-    </Preferences>,
+    <QueryClientProvider client={new QueryClient()}>
+      <Preferences>
+        <Settings />
+      </Preferences>
+    </QueryClientProvider>,
   )
+  expect(await screen.findByText('Connected')).toBeVisible()
+  expect(screen.getByText('Disabled')).toBeVisible()
+  await user.click(screen.getByRole('button', { name: 'Check again' }))
+  expect(await screen.findByText('Configured')).toBeVisible()
+  expect(readiness).toHaveBeenCalledTimes(2)
   expect(document.documentElement.dataset.theme).toBe('dark')
   await user.click(screen.getByText('Light'))
   await user.click(screen.getByRole('switch'))

@@ -55,6 +55,30 @@ test('sample and methodology use the Java example without growing history', asyn
   await expect(page.getByText(/75 points/)).toBeVisible()
   expect(await count()).toBe(start)
 })
+test('the landing page and saved history recover from brief outages without another click', async ({ page }) => {
+  let exampleReads = 0
+  let historyReads = 0
+  const writes: string[] = []
+  page.on('request', (r) => {
+    if (r.method() !== 'GET' && r.url().includes('/api/v1/')) writes.push(r.method())
+  })
+  await page.route('**/validation/example', (route) =>
+    ++exampleReads === 1 ? route.fulfill({ status: 502 }) : route.continue(),
+  )
+  await page.route('**/validation/history?*', (route) =>
+    ++historyReads === 1
+      ? route.fulfill({ status: 503, json: { message: 'Storage is temporarily unavailable.' } })
+      : route.continue(),
+  )
+  await page.goto('/')
+  await expect(page.getByRole('img', { name: 'Validation score 75 out of 100' })).toBeVisible()
+  await page.goto('/history')
+  await expect(page.getByRole('button', { name: 'Refresh' })).toBeEnabled()
+  await expect(page.getByRole('alert')).toHaveCount(0)
+  expect(exampleReads).toBeGreaterThanOrEqual(2)
+  expect(historyReads).toBeGreaterThanOrEqual(2)
+  expect(writes).toEqual([])
+})
 test('three steps save once, survive refresh, keep score on AI failure and delete after consent', async ({
   page,
 }) => {
@@ -156,6 +180,11 @@ test('pagination reads PostgreSQL records and refreshes the overview', async ({ 
   await expect(page.locator('.history-item')).toHaveCount(6)
   await page.getByRole('button', { name: 'Next page' }).click()
   await expect(page.getByText('Clinic pilot 0')).toBeVisible()
+  await expect(page).toHaveURL(/\/history\?page=2$/)
+  const refreshed = await page.reload()
+  expect(refreshed?.status()).toBe(200)
+  await expect(page.getByRole('heading', { name: 'Validation history' })).toBeVisible()
+  await expect(page.getByText('Clinic pilot 0')).toBeVisible()
   await page.getByRole('button', { name: 'Previous page' }).click()
   await expect(page.getByText('Clinic pilot 6')).toBeVisible()
 })
@@ -198,6 +227,9 @@ test('mobile navigation, local theme, analysis fixture on GET only and no regene
   await page.getByRole('button', { name: 'Dark', exact: true }).click()
   await page.reload()
   await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark')
+  await expect(page.getByRole('heading', { name: 'Workspace status' })).toBeVisible()
+  await expect(page.getByText('Connected', { exact: true })).toBeVisible()
+  await overflow(page)
   await page.goto('/evaluations/' + result.id)
   await page.getByRole('link', { name: 'View AI analysis' }).click()
   await expect(page.getByText(report.executiveSummary.summary)).toBeVisible()

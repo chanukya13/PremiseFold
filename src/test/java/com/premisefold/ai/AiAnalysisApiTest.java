@@ -180,6 +180,16 @@ class AiAnalysisApiTest {
     }
 
     @Test
+    void readinessChecksStorageAndLocalConfigurationWithoutCallingGemini() throws Exception {
+        var ready = send(get("/api/v1/health/ready"), 200);
+        assertEquals(2, ready.size());
+        assertEquals("UP", ready.path("database").stringValue());
+        assertEquals("CONFIGURED", ready.path("gemini").stringValue());
+        assertEquals(0, calls.get());
+        verifyNoInteractions(limit);
+    }
+
+    @Test
     void persistsOnceAndReadsAfterRestartEvenWhenDisabled() throws Exception {
         JsonNode saved = save(sample);
         String route = url(saved);
@@ -206,6 +216,7 @@ class AiAnalysisApiTest {
         verify(limit).acquire();
         try {
             boot(false);
+            assertEquals("DISABLED", send(get("/api/v1/health/ready"), 200).path("gemini").stringValue());
             assertEquals(created, send(get(route), 200));
             assertEquals(created, send(post(route), 200));
             send(post(url(save(sample))), 503);

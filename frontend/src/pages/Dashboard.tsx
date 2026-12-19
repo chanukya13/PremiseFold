@@ -14,7 +14,7 @@ import {
   Activity,
   Inbox,
 } from 'lucide-react'
-import { api, failureText } from '../api/client'
+import { api, ApiError, failureText } from '../api/client'
 import { recordKey, useHealth, useHistory } from '../api/queries'
 import type { Summary } from '../api/contracts'
 import {
@@ -89,6 +89,7 @@ function HistoryLoading({ failure }: { failure: Error | null }) {
 export function Overview() {
   const recent = useHistory(0, 4)
   const health = useHealth()
+  const storageDown = recent.failureReason instanceof ApiError && recent.failureReason.status === 503
   const latest = recent.data?.items[0]
   return (
     <>
@@ -96,9 +97,9 @@ export function Overview() {
         title="Overview"
         description="Your startup evaluations and next steps."
         action={
-          <span role="status" className={'pill ' + (health.isSuccess ? 'good' : '')}>
+          <span role="status" className={'pill ' + (health.isSuccess && !storageDown ? 'good' : '')}>
             <Activity />
-            {health.isSuccess ? 'API online' : health.isPending ? 'Checking API' : 'API unavailable'}
+            {storageDown ? 'Storage unavailable' : health.isSuccess ? 'API online' : health.isPending ? 'Checking API' : 'API unavailable'}
           </span>
         }
       />

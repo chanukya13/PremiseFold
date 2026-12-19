@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { BookOpen, Monitor, Moon, RotateCcw, Sun } from 'lucide-react'
-import { useExample, useCriteria } from '../api/queries'
+import { useExample, useCriteria, useReadiness } from '../api/queries'
 import { usePreferences } from '../components/Preferences'
 import { Breakdown, ScoreRing } from '../components/Charts'
 import { Failure, Loading, PageHeading, StartButton } from '../components/Common'
@@ -92,12 +92,54 @@ const modes = [
   ['dark', 'Dark', Moon],
   ['system', 'System', Monitor],
 ] as const
+
+function WorkspaceStatus() {
+  const status = useReadiness()
+  return (
+    <section className="panel pad" aria-labelledby="workspace-status">
+      <div className="setting-row">
+        <h2 id="workspace-status">Workspace status</h2>
+        <button className="btn secondary" disabled={status.isFetching} onClick={() => void status.refetch()}>
+          {status.isFetching ? 'Checking…' : 'Check again'}
+        </button>
+      </div>
+      {status.isError ? (
+        <Failure error={status.error} />
+      ) : status.isPending ? (
+        <Loading>Checking the backend and database…</Loading>
+      ) : (
+        <>
+          <div className="setting-row">
+            <h3>Backend and database</h3>
+            <span className="pill good">Connected</span>
+          </div>
+          <div className="setting-row">
+            <div>
+              <h3>Gemini analysis</h3>
+              <p>
+                {status.data.gemini === 'CONFIGURED'
+                  ? 'Settings are in place. This check sends no requests to Google.'
+                  : 'Saved reports remain available. Check the backend settings before generating a new report.'}
+              </p>
+            </div>
+            <span className={'pill ' + (status.data.gemini === 'CONFIGURED' ? 'good' : '')}>
+              {status.data.gemini === 'CONFIGURED'
+                ? 'Configured'
+                : status.data.gemini === 'DISABLED' ? 'Disabled' : 'Check settings'}
+            </span>
+          </div>
+        </>
+      )}
+    </section>
+  )
+}
+
 export function Settings() {
   const { options, systemReduced, temporary, update } = usePreferences()
   const [reset, setReset] = useState(false)
   return (
     <>
-      <PageHeading title="Settings" description="These display preferences apply to this browser." />
+      <PageHeading title="Settings" description="Manage your display preferences and check workspace connections." />
       <section className="panel pad settings">
         <h2>Appearance</h2>
         <p>System follows your device’s color scheme.</p>
@@ -166,6 +208,7 @@ export function Settings() {
           </button>
         </div>
       </section>
+      <WorkspaceStatus />
       <section className="panel pad">
         <h2>Workspace privacy</h2>
         <p>
