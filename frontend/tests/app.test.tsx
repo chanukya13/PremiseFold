@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, it, expect, vi } from 'vitest'
 import '@testing-library/jest-dom/vitest'
 import { act, cleanup, configure, render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { MemoryRouter } from 'react-router-dom'
+import { MemoryRouter, Route, Routes } from 'react-router-dom'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { readFileSync } from 'node:fs'
 import { api, ApiError } from '../src/api/client'
@@ -125,9 +125,20 @@ describe('consent and generation', () => {
   function mount() {
     const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
     render(
-      <MemoryRouter>
+      <MemoryRouter initialEntries={['/evaluations/' + id]}>
         <QueryClientProvider client={client}>
-          <AnalysisAction id={id} />
+          <Routes>
+            <Route path="/evaluations/:id" element={<AnalysisAction id={id} />} />
+            <Route
+              path="/evaluations/:id/analysis"
+              element={
+                <AnalysisAction
+                  id={id}
+                  render={(_, report) => <h1>{report.executiveSummary.summary}</h1>}
+                />
+              }
+            />
+          </Routes>
         </QueryClientProvider>
       </MemoryRouter>,
     )
@@ -140,8 +151,70 @@ describe('consent and generation', () => {
     await user.click(await screen.findByText('Generate AI analysis'))
     expect(screen.getByText(/external AI provider/)).toBeVisible()
     await user.click(screen.getByText('Send to Gemini'))
-    expect(await screen.findByRole('link')).toHaveAttribute('href', '/evaluations/' + id + '/analysis')
+    expect(await screen.findByRole('heading', { level: 1 })).toHaveTextContent(
+      full.report!.executiveSummary.summary,
+    )
     expect(post).not.toHaveBeenCalled()
+  })
+  it('keeps an existing report one link away without automatically leaving the score', async () => {
+    const read = vi.spyOn(api, 'readAnalysis').mockResolvedValue(full)
+    const post = vi.spyOn(api, 'generate')
+    const user = mount()
+    const link = await screen.findByRole('link', { name: 'View AI analysis' })
+    expect(link).toHaveAttribute('href', '/evaluations/' + id + '/analysis')
+    await user.click(link)
+    expect(await screen.findByRole('heading', { level: 1 })).toBeVisible()
+    expect(read).toHaveBeenCalledTimes(1)
+    expect(post).not.toHaveBeenCalled()
+  })
+  it('recovers a lost response and a failed status read without a second POST', async () => {
+    const read = vi.spyOn(api, 'readAnalysis')
+      .mockResolvedValueOnce(null)
+      .mockResolvedValueOnce(null)
+      .mockRejectedValueOnce(new ApiError('Temporary connection error', 502))
+      .mockResolvedValue(full)
+    const post = vi.spyOn(api, 'generate').mockRejectedValue(new ApiError('Connection lost', 0))
+    const user = mount()
+    await user.click(await screen.findByText('Generate AI analysis'))
+    await user.click(screen.getByText('Send to Gemini'))
+    expect(await screen.findByText(/Checking whether your report was saved/)).toBeVisible()
+    expect(screen.queryByText('Retry AI analysis')).toBeNull()
+    expect(await screen.findByRole('heading', { level: 1 })).toBeVisible()
+    expect(read).toHaveBeenCalledTimes(4)
+    expect(post).toHaveBeenCalledTimes(1)
+  })
+  it('recovers a busy status check before sending and reuses an analysis from another tab', async () => {
+    const read = vi.spyOn(api, 'readAnalysis')
+      .mockResolvedValueOnce(null)
+      .mockRejectedValueOnce(new ApiError('Service unavailable', 503))
+      .mockResolvedValue(full)
+    const post = vi.spyOn(api, 'generate')
+    const user = mount()
+    await user.click(await screen.findByText('Generate AI analysis'))
+    await user.click(screen.getByText('Send to Gemini'))
+    expect(await screen.findByRole('heading', { level: 1 })).toBeVisible()
+    expect(read).toHaveBeenCalledTimes(3)
+    expect(post).not.toHaveBeenCalled()
+  })
+  it('waits for a processing report after a lost response and opens it once ready', async () => {
+    vi.spyOn(api, 'readAnalysis')
+      .mockResolvedValueOnce(null)
+      .mockResolvedValueOnce(null)
+      .mockResolvedValueOnce({
+        ...full,
+        status: 'PROCESSING',
+        createdAt: new Date().toISOString(),
+        report: null,
+      })
+      .mockResolvedValue(full)
+    const post = vi.spyOn(api, 'generate').mockRejectedValue(new ApiError('Connection lost', 0))
+    const user = mount()
+    await user.click(await screen.findByText('Generate AI analysis'))
+    await user.click(screen.getByText('Send to Gemini'))
+    expect(await screen.findByText(/Your report will open when ready/)).toBeVisible()
+    expect(screen.queryByText('Retry AI analysis')).toBeNull()
+    expect(await screen.findByRole('heading', { level: 1 }, { timeout: 6500 })).toBeVisible()
+    expect(post).toHaveBeenCalledTimes(1)
   })
   it('does not offer generation during an active attempt', async () => {
     vi.spyOn(api, 'readAnalysis').mockResolvedValue({
@@ -170,7 +243,8 @@ describe('consent and generation', () => {
     await waitFor(() => expect(post).toHaveBeenCalledTimes(1))
     expect(screen.queryByRole('button')).toBeNull()
     await act(async () => finish(full))
-    expect(await screen.findByText('View AI analysis')).toBeVisible()
+    expect(await screen.findByRole('heading', { level: 1 })).toBeVisible()
+    expect(post).toHaveBeenCalledTimes(1)
   })
   it.each([
     [429, 'Local rate limit'],

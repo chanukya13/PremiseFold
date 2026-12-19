@@ -1,8 +1,8 @@
-import { useState, type ReactNode } from 'react'
-import { Link } from 'react-router-dom'
+import { useEffect, useState, type ReactNode } from 'react'
+import { Link, useNavigate } from 'react-router-dom'
 import { ArrowRight, ShieldCheck, Sparkles } from 'lucide-react'
-import { useIsMutating, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { api } from '../api/client'
+import { queryOptions, useIsMutating, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { api, ApiError } from '../api/client'
 import type { Analysis, Report } from '../api/contracts'
 import { recordKey } from '../api/queries'
 import { dateTime, Dialog, Failure, Loading, toResult } from '../components/Common'
@@ -15,7 +15,10 @@ const hints: Record<string, string> = {
   TRUNCATED: 'Gemini returned an incomplete analysis.',
   EMPTY: 'Gemini returned an empty analysis.',
   BLOCKED: 'Gemini blocked the request or response.',
-  UNAVAILABLE: 'Gemini was temporarily unavailable.',
+  UNAVAILABLE: 'Gemini was busy or unavailable. Wait a moment before retrying this evaluation.',
+  NETWORK: 'Check the server’s internet connection to Gemini before retrying.',
+  TLS: 'Check the server’s TLS configuration for connections to Gemini.',
+  CLIENT_ERROR: 'Check the Gemini client configuration on the server.',
   CONFIGURATION: 'Check the server’s Gemini configuration before retrying.',
   CREDENTIALS: 'Check the Gemini credentials on the server.',
 }
@@ -30,13 +33,22 @@ export function AnalysisAction({
   render?: (analysis: Analysis, report: Report) => ReactNode
 }) {
   const [confirm, setConfirm] = useState(false)
+  const [openWhenReady, setOpenWhenReady] = useState(false)
+  const navigate = useNavigate()
   const qc = useQueryClient()
   const key = [...recordKey(id), 'analysis']
   const posting = useIsMutating({ mutationKey: key }) > 0
-  const saved = useQuery({
+  const statusQuery = queryOptions({
     queryKey: key,
     queryFn: ({ signal }) => api.readAnalysis(id, signal),
+    retry: (count, error) =>
+      count < 2 && error instanceof ApiError && [0, 500, 502, 503, 504].includes(error.status),
+    retryDelay: (count) => 500 * 2 ** count,
+  })
+  const saved = useQuery({
+    ...statusQuery,
     enabled: !posting,
+    staleTime: (q) => (q.state.data?.status === 'COMPLETED' ? 15_000 : 0),
     refetchInterval: (q) => (current(q.state.data) ? 3500 : false),
   })
   const mutation = useMutation({
@@ -45,17 +57,24 @@ export function AnalysisAction({
     mutationFn: async () => {
       await qc.cancelQueries({ queryKey: key })
       // Another tab might have finished while the consent dialog was open.
-      const existing = await api.readAnalysis(id)
+      const existing = await qc.fetchQuery({ ...statusQuery, staleTime: 0 })
       if (existing?.status === 'COMPLETED' || current(existing)) return existing
       return api.generate(id)
     },
     onSuccess: (data) => qc.setQueryData(key, data),
     onError: () => {
+      // A lost POST response can still mean a saved report. Reconcile using GET only.
       void qc.invalidateQueries({ queryKey: key })
     },
   })
   const data = saved.data
   const completed = data?.status === 'COMPLETED' && data.report
+  useEffect(() => {
+    if (openWhenReady && completed) {
+      setOpenWhenReady(false)
+      void navigate(toResult(id) + '/analysis')
+    }
+  }, [openWhenReady, completed, id, navigate])
   if (render && completed) return render(data, completed)
   const retry = data?.status === 'FAILED' || data?.status === 'PROCESSING' || mutation.isError
   return (
@@ -78,7 +97,12 @@ export function AnalysisAction({
           View AI analysis <ArrowRight />
         </Link>
       ) : posting || current(data) ? (
-        <Loading>Analysis in progress. You can leave and return to this report.</Loading>
+        <Loading>
+          Analysis in progress. If Gemini is busy, PremiseFold will retry automatically.{' '}
+          {openWhenReady ? 'Your report will open when ready.' : 'You can leave and return to this report.'}
+        </Loading>
+      ) : mutation.isError && saved.isFetching ? (
+        <Loading>Checking whether your report was saved…</Loading>
       ) : saved.isPending ? (
         <Loading>Checking for saved analysis…</Loading>
       ) : saved.isError ? (
@@ -138,7 +162,10 @@ export function AnalysisAction({
               className="btn primary"
               onClick={() => {
                 setConfirm(false)
-                if (!qc.isMutating({ mutationKey: key })) mutation.mutate()
+                if (!qc.isMutating({ mutationKey: key })) {
+                  setOpenWhenReady(!render)
+                  mutation.mutate()
+                }
               }}
             >
               <ShieldCheck />

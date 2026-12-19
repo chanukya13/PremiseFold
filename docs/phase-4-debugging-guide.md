@@ -60,9 +60,10 @@ Symptoms below are examples. Error text intentionally omits provider bodies. Che
 | Mockito cannot initialize MockMaker | Runtime self-attachment is restricted on some hosts. | Use the Maven Surefire configuration that loads the managed Mockito agent at JVM startup. Re-run AiAnalysisApiTest. |
 | API 429 LIMITED | GenerationLimit has recorded five starts in this process during a rolling minute. | Wait the advertised minute and use GET in the meantime. Verify a rejected attempt left no new row. |
 | 503 PROVIDER_LIMIT | Google 429 can indicate a per-minute limit or exhausted allowance shared by the project. | Consult AI Studio's limits and billing. Wait for reset, review budgets and use cached reports. The client test expects one call. |
-| 503 UNAVAILABLE, network failure | DNS, connectivity or TLS prevented an exchange. Inspect exception types in a private debugger, never URLs containing credentials. | Check outbound HTTPS and trust configuration. Re-run the loopback client tests. A healthy local test leaves external connectivity unverified. |
+| 503 NETWORK or TLS | The backend lost contact with Gemini or could not establish a secure connection. | Check server connectivity and certificate trust. A lost response can mean the request reached Google. Check the saved status before retrying. |
+| 502 CLIENT_ERROR | The Gemini client encountered an unexpected error. | Check the SDK setup and run the local client tests. Keep credentials and response bodies private. |
 | 504 TIMEOUT | Interrupted I/O, provider 408/504 or configured deadline. Compare duration to the limit. | GET the saved state first. Reduce requested detail or use a bounded higher timeout. Reproduce `timeoutStopsWithoutReplaying`. |
-| Server errors 5xx | Temporary provider failure. Inspect GeminiRetry.intercept response code and attempt index. | Wait, inspect status and retry deliberately. `boundedRetryBudget` verifies at most three ordinary attempts. Long Retry-After stops the loop. |
+| 503 UNAVAILABLE | Gemini returned a server error. Older records also used this code for connection and client failures. | Allow the current request to finish. If it still fails, check status and retry the same evaluation later. |
 | Six calls instead of three | OkHttp can replay a 503 with zero Retry-After below the application counter. | Keep normalizeImmediateHint and one SDK attempt. Run `immediateRetryHintCannotDoubleTheRequestBudget`. |
 | 502 EMPTY | No candidate or no usable text after excluding thought parts. | Inspect candidate count and finish reason in GeminiClient.extract. Run `emptyCandidatesAndEmptyText`. Never promote empty JSON. |
 | 502 BLOCKED | Prompt feedback blocked generation or the sole candidate did not finish normally. | Review the input using a fictional minimal example. Respect safety decisions and inspect `blocks`. Never bypass provider safeguards. |
@@ -80,6 +81,8 @@ Symptoms below are examples. Error text intentionally omits provider bodies. Che
 | 404 after deletion | A parent was removed while the provider worked. The foreign key cascaded the row. | Check the parent with GET. Verify deletionDuringGenerationCannotReviveAnEvaluation. Never recreate user data while debugging. |
 
 ## Follow execution with a debugger
+
+One confirmation allows up to three provider attempts within the original timeout. For HTTP 500, 502, 503, 504 or 529, or a failure to resolve or connect to the host, the backend waits about one second and then three seconds, with jitter. It honors longer Retry-After hints up to ten seconds if the time budget permits. Longer or invalid hints stop retries. A dropped response, socket timeout, TLS failure, quota limit or credential error does not trigger another automatic generation request.
 
 Use the Java test runner in debug mode or attach your IDE to a private local test process. In `AiAnalysisApiTest.persistsOnceAndReadsAfterRestartEvenWhenDisabled` break at the controller, store.begin, prompt.build, client.extract, validator.parse and store.finish. Step into your Java methods, step over Spring proxy code and watch id, attemptId, status, number of critiques and the size of the remaining map. The cache path returns before the breakpoint at client.generate.
 

@@ -31,6 +31,9 @@ class GeminiClientTest {
     private String body = ok;
     private String retryAfter;
     private boolean slow;
+    private boolean dropResponse;
+    private volatile long firstRequest;
+    private volatile long lastRequest;
 
     @BeforeEach
     void start() throws IOException {
@@ -38,7 +41,11 @@ class GeminiClientTest {
         server.createContext("/", exchange -> {
             try (exchange) {
                 exchange.getRequestBody().readAllBytes();
-                boolean recovered = calls.incrementAndGet() > recoverAfter;
+                int attempt = calls.incrementAndGet();
+                lastRequest = System.nanoTime();
+                if (attempt == 1) firstRequest = lastRequest;
+                if (dropResponse) return;
+                boolean recovered = attempt > recoverAfter;
                 if (slow) {
                     try {
                         Thread.sleep(1400);
@@ -56,7 +63,7 @@ class GeminiClientTest {
             }
         });
         server.start();
-        client = localClient("5");
+        client = localClient("10");
     }
 
     private GeminiClient localClient(String seconds) {
@@ -119,6 +126,26 @@ class GeminiClientTest {
         assertEquals("{}", reply.text());
         assertNull(reply.inputTokens());
         assertEquals(3, calls.get());
+        assertTrue(lastRequest - firstRequest >= 3_900_000_000L, "Retries must be spaced apart");
+    }
+
+    @Test
+    void honorsShortProviderDelayWithoutAnotherClick() {
+        status = 503;
+        retryAfter = "3";
+        recoverAfter = 1;
+        assertEquals("{}", client.generate(request).text());
+        assertEquals(2, calls.get());
+        assertTrue(lastRequest - firstRequest >= 2_950_000_000L);
+    }
+
+    @Test
+    void doesNotSleepPastTheCallDeadline() {
+        client = localClient("2");
+        status = 503;
+        retryAfter = "3";
+        fails(Kind.UNAVAILABLE);
+        assertEquals(1, calls.get());
     }
 
     @Test
@@ -144,6 +171,13 @@ class GeminiClientTest {
         status = 502;
         fails(Kind.UNAVAILABLE);
         assertEquals(3, calls.get());
+    }
+
+    @Test
+    void aDroppedResponseIsNotSentAgain() {
+        dropResponse = true;
+        fails(Kind.NETWORK);
+        assertEquals(1, calls.get());
     }
 
     @Test

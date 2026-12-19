@@ -2,6 +2,7 @@ package com.premisefold.ai;
 
 import com.google.genai.Client;
 import com.google.genai.errors.ApiException;
+import com.google.genai.errors.GenAiIOException;
 import com.google.genai.types.ClientOptions;
 import com.google.genai.types.Content;
 import com.google.genai.types.GenerateContentConfig;
@@ -15,6 +16,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.stereotype.Component;
 
+import javax.net.ssl.SSLException;
 import java.io.InterruptedIOException;
 import java.util.List;
 import java.util.Locale;
@@ -61,15 +63,19 @@ public class GeminiClient {
                 case 404 -> Kind.MODEL_UNAVAILABLE;
                 case 408, 504 -> Kind.TIMEOUT;
                 case 429 -> Kind.PROVIDER_LIMIT;
-                default -> Kind.UNAVAILABLE;
+                default -> remote.code() >= 500 ? Kind.UNAVAILABLE : Kind.REQUEST_REJECTED;
             });
         } catch (RuntimeException transport) {
             for (Throwable cause = transport; cause != null; cause = cause.getCause()) {
                 if (cause instanceof InterruptedIOException) {
                     throw new AnalysisFailure(Kind.TIMEOUT);
                 }
+                if (cause instanceof SSLException) {
+                    throw new AnalysisFailure(Kind.TLS);
+                }
             }
-            throw new AnalysisFailure(Kind.UNAVAILABLE);
+            // Never surface exception messages, which may include credentials or founder data.
+            throw new AnalysisFailure(transport instanceof GenAiIOException ? Kind.NETWORK : Kind.CLIENT_ERROR);
         }
     }
 

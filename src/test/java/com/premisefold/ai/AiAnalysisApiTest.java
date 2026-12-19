@@ -58,6 +58,7 @@ class AiAnalysisApiTest {
     private static String fixture;
     private static volatile String answer;
     private static volatile boolean rejectSchema;
+    private static volatile int busyReplies;
     private static volatile String path;
     private static volatile JsonNode wire;
     private static volatile CountDownLatch entered;
@@ -110,7 +111,7 @@ class AiAnalysisApiTest {
 
     private static void reply(HttpExchange exchange) throws IOException {
         try (exchange) {
-            calls.incrementAndGet();
+            int call = calls.incrementAndGet();
             path = exchange.getRequestURI().toString();
             wire = json.readTree(exchange.getRequestBody());
             entered.countDown();
@@ -126,14 +127,21 @@ class AiAnalysisApiTest {
                     {"candidates":[{"finishReason":"STOP","content":{"role":"model","parts":[{"text":%s}]}}],
                      "usageMetadata":{"promptTokenCount":111,"candidatesTokenCount":222,"thoughtsTokenCount":12}}
                     """.formatted(json.writeValueAsString(answer));
-            if (rejectSchema) {
+            int status = 200;
+            if (call <= busyReplies) {
+                status = 503;
+                body = """
+                        {"error":{"status":"UNAVAILABLE","code":503,"message":"PRIVATE busy"}}
+                        """;
+            } else if (rejectSchema) {
+                status = 400;
                 body = """
                         {"error":{"status":"INVALID_ARGUMENT","code":400,"message":"PRIVATE schema exceeds state limit"}}
                         """;
             }
             byte[] bytes = body.getBytes(StandardCharsets.UTF_8);
             exchange.getResponseHeaders().set("Content-Type", "application/json");
-            exchange.sendResponseHeaders(rejectSchema ? 400 : 200, bytes.length);
+            exchange.sendResponseHeaders(status, bytes.length);
             exchange.getResponseBody().write(bytes);
         }
     }
@@ -144,6 +152,7 @@ class AiAnalysisApiTest {
         calls.set(0);
         answer = fixture;
         rejectSchema = false;
+        busyReplies = 0;
         entered = new CountDownLatch(1);
         release = new CountDownLatch(0);
     }
@@ -271,6 +280,21 @@ class AiAnalysisApiTest {
                 () -> store.finish(first.analysis(), null, null, AnalysisFailure.Kind.TIMEOUT, 10));
         assertEquals(AnalysisFailure.Kind.SUPERSEDED, failure.kind());
         assertEquals(next.analysis().attemptId(), store.get(id).attemptId());
+    }
+
+    @Test
+    void oneConfirmationSurvivesTwoBusyRepliesAndReusesTheSameReport() throws Exception {
+        var saved = save(sample);
+        String route = url(saved);
+        busyReplies = 2;
+        var completed = send(post(route), 201);
+        assertEquals("COMPLETED", completed.get("status").stringValue());
+        assertEquals(json.readTree(fixture), completed.get("report"));
+        assertEquals(saved, send(get(ROOT + saved.get("id").stringValue()), 200));
+        assertEquals(completed, send(get(route), 200));
+        assertEquals(completed, send(post(route), 200));
+        assertEquals(3, calls.get());
+        verify(limit).acquire();
     }
 
     @Test
