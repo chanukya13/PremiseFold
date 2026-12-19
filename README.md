@@ -60,9 +60,18 @@ cd /workspaces/PremiseFold
 PORT=8081 bash scripts/start-local.sh --gemini
 ```
 
-This uses port 8081 so it can run when 8080 is occupied. Keep the terminal running. If asked, enter the key at the hidden prompt. You can omit `--gemini` to test scoring and database access alone. Starting the server never submits an idea for AI analysis.
+The launcher and the Vite proxy both default to port 8081. An explicit `PORT` takes priority over the root `.env`. If you change the backend port, set the same `API_PORT` when starting Vite. Keep the terminal running. If asked, enter the key at the hidden prompt. Spring starts after that step. You can omit `--gemini` to use history and scoring without generating a report. Starting the server never submits an idea for AI analysis.
 
 In another terminal use `curl -fsS http://127.0.0.1:8081/api/v1/health` and look for UP. Use 8081 for every request to this instance. The manual examples below use 8080.
+
+If the history page cannot connect, wait for `Started PremiseFoldApplication`. In a second terminal check both paths through the frontend without printing any saved ideas.
+
+```bash
+curl -sS -o /dev/null -w 'API HTTP %{http_code}\n' http://127.0.0.1:5173/api/v1/health
+curl -sS -o /dev/null -w 'History HTTP %{http_code}\n' 'http://127.0.0.1:5173/api/v1/validation/history?size=1'
+```
+
+Expect 200 for both. A 502 from Vite points to the connection to Spring. Compare the port in the message with the Spring startup log. If health returns 200 and history reports 503 with a storage error, check `docker compose ps premisefold-db` and start the existing service with `docker compose up -d --wait premisefold-db` if stopped. Preserve the existing database volume and password.
 
 If you see **Missing DB_PASSWORD**, restore the original local `.env` or provide the existing password through a private environment variable. A new password in a file cannot change the password of a previously initialized PostgreSQL role. Preserve the volume and your existing evaluations. See the [startup checks](docs/phase-3-debugging-guide.md#fresh-terminal-checks).
 

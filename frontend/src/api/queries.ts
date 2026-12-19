@@ -1,5 +1,12 @@
 import { QueryClient, useQuery } from '@tanstack/react-query'
-import { api } from './client'
+import { api, ApiError } from './client'
+
+// Allow a short Spring restart. Only retry reads, never a write or AI generation.
+const reconnect = {
+  retry: (count: number, error: Error) =>
+    count < 6 && error instanceof ApiError && [0, 502, 504].includes(error.status),
+  retryDelay: (count: number) => Math.min(1000 * 2 ** count, 8000),
+}
 export const client = new QueryClient({
   defaultOptions: {
     queries: { retry: false, refetchOnWindowFocus: false, staleTime: 0 },
@@ -26,7 +33,15 @@ export function useEvaluation(id: string) {
 }
 export function useHistory(page = 0, size = 6) {
   return useQuery({
+    ...reconnect,
     queryKey: ['history', page, size],
     queryFn: ({ signal }) => api.history(page, size, signal),
+  })
+}
+export function useHealth() {
+  return useQuery({
+    ...reconnect,
+    queryKey: ['health'],
+    queryFn: ({ signal }) => api.health(signal),
   })
 }

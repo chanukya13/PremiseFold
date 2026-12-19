@@ -10,6 +10,7 @@ import { analysis, questionnaire, type Criteria } from '../src/api/contracts'
 import { AnalysisAction } from '../src/features/AnalysisAction'
 import { Preferences } from '../src/components/Preferences'
 import { Settings } from '../src/pages/Information'
+import { History } from '../src/pages/Dashboard'
 
 // Account for slow DOM initialization on a cold two-core Codespace.
 configure({ asyncUtilTimeout: 3500 })
@@ -105,6 +106,44 @@ describe('the API boundary', () => {
     )
     await expect(api.readAnalysis(id)).resolves.toBeNull()
     await expect(api.readAnalysis(id)).rejects.toMatchObject({ status: 503 })
+  })
+})
+describe('validation history connectivity', () => {
+  function openHistory() {
+    render(
+      <MemoryRouter initialEntries={['/history']}>
+        <QueryClientProvider client={new QueryClient()}>
+          <History />
+        </QueryClientProvider>
+      </MemoryRouter>,
+    )
+  }
+  it('recovers after a Spring restart without another click', async () => {
+    const history = vi.spyOn(api, 'history')
+      .mockRejectedValueOnce(new ApiError('Cannot reach Spring Boot on port 8081.', 502))
+      .mockResolvedValue({
+        page: 0,
+        size: 6,
+        totalElements: 1,
+        totalPages: 1,
+        items: [{
+          id, startupName: 'MediQueue', createdAt: full.createdAt,
+          score: 75, classification: 'Promising but requires improvement',
+        }],
+      })
+    openHistory()
+    expect(await screen.findByText(/8081.*Reconnecting automatically/)).toBeVisible()
+    expect(await screen.findByRole('link', { name: 'View report for MediQueue' })).toBeVisible()
+    expect(history).toHaveBeenCalledTimes(2)
+    expect(screen.queryByRole('alert')).toBeNull()
+  })
+  it('preserves a database error without reporting an empty history or a port problem', async () => {
+    const history = vi.spyOn(api, 'history')
+      .mockRejectedValue(new ApiError('Storage is temporarily unavailable.', 503))
+    openHistory()
+    expect(await screen.findByRole('alert')).toHaveTextContent('Storage is temporarily unavailable.')
+    expect(screen.queryByText(/Reconnecting automatically|No validations yet/)).toBeNull()
+    expect(history).toHaveBeenCalledTimes(1)
   })
 })
 describe('consent and generation', () => {

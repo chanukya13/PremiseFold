@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { Link, useNavigate, useSearchParams } from 'react-router-dom'
-import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
+import { useMutation, useQueryClient } from '@tanstack/react-query'
 import {
   ArrowRight,
   ArrowUpRight,
@@ -14,8 +14,8 @@ import {
   Activity,
   Inbox,
 } from 'lucide-react'
-import { api } from '../api/client'
-import { recordKey, useHistory } from '../api/queries'
+import { api, failureText } from '../api/client'
+import { recordKey, useHealth, useHistory } from '../api/queries'
 import type { Summary } from '../api/contracts'
 import {
   dateTime,
@@ -79,9 +79,16 @@ function Empty() {
     </div>
   )
 }
+function HistoryLoading({ failure }: { failure: Error | null }) {
+  return (
+    <Loading>
+      {failure ? failureText(failure) + ' Reconnecting automatically…' : 'Loading history…'}
+    </Loading>
+  )
+}
 export function Overview() {
   const recent = useHistory(0, 4)
-  const health = useQuery({ queryKey: ['health'], queryFn: ({ signal }) => api.health(signal) })
+  const health = useHealth()
   const latest = recent.data?.items[0]
   return (
     <>
@@ -147,7 +154,7 @@ export function Overview() {
           </Link>
         </div>
         {recent.isPending ? (
-          <Loading />
+          <HistoryLoading failure={recent.failureReason} />
         ) : recent.isError ? (
           <Failure error={recent.error} retry={recent.refetch} />
         ) : recent.data.items.length ? (
@@ -206,7 +213,7 @@ export function History() {
       )}
       <section className="panel list-panel">
         {history.isPending ? (
-          <Loading>Loading history…</Loading>
+          <HistoryLoading failure={history.failureReason} />
         ) : history.isError ? (
           <Failure error={history.error} retry={history.refetch} />
         ) : history.data.items.length ? (

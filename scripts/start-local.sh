@@ -23,7 +23,8 @@ if [[ -f .env ]]; then
   set +a
 fi
 export DB_PASSWORD="${DB_PASSWORD:-$previous_password}"
-export PORT="${requested_port:-${PORT:-8080}}"
+# Match the frontend proxy when neither the shell nor the local .env chose a port.
+export PORT="${requested_port:-${PORT:-8081}}"
 export GEMINI_ENABLED=false
 [[ "$DB_PASSWORD" =~ [^[:space:]] ]] ||
   fail 'Missing DB_PASSWORD. Restore the original private .env or set the existing database password in this shell. No database changes made.'
@@ -40,7 +41,7 @@ docker compose up -d --wait premisefold-db
 if [[ "${1:-}" == --gemini ]]; then
   GEMINI_API_KEY="${previous_key:-${GEMINI_API_KEY:-}}"
   if [[ -z "$GEMINI_API_KEY" && -t 0 ]]; then
-    read -rs -p 'Gemini key (hidden): ' GEMINI_API_KEY
+    read -rs -p 'Enter the Gemini key to start Spring Boot (input hidden): ' GEMINI_API_KEY
     echo
   fi
   [[ "$GEMINI_API_KEY" =~ [^[:space:]] ]] || fail 'Missing Gemini key. Omit --gemini to use scoring only.'
@@ -48,4 +49,5 @@ if [[ "${1:-}" == --gemini ]]; then
 fi
 
 echo "Starting PremiseFold on port $PORT. Gemini enabled = $GEMINI_ENABLED"
+echo "Wait for Started PremiseFoldApplication before opening the website."
 exec mvn spring-boot:run
