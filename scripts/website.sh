@@ -58,12 +58,30 @@ check_url() {
   curl --noproxy '*' -s --max-time 10 -o /dev/null -w '%{http_code}' "$site/api/v1/$1" || true
 }
 
-if ! web_up; then
-  [[ "$action" != status ]] || fail 'Website unavailable. Run bash scripts/website.sh --gemini to start it.'
-  if managed vite || busy 5173; then
-    fail 'Port 5173 is busy or still starting. Check the Vite terminal or log.'
+vite_failure() {
+  local log="$state/vite.log"
+  if grep -Eiq 'requires Node.js|crypto.hash is not a function|unsupported node' "$log"; then
+    fail "Vite needs a supported Node version. Run nvm install 24, then start again."
+  elif grep -Eiq 'cannot find native binding|cannot find module|cannot find package|ERR_MODULE_NOT_FOUND' "$log"; then
+    fail 'Frontend dependencies are incomplete. Run npm --prefix frontend ci --include=dev --include=optional and start again.'
   fi
-  [[ -f "$vite" ]] || fail 'Run npm --prefix frontend ci from the project root first.'
+  fail "Vite did not start. Check $log"
+}
+
+if ! web_up; then
+  if managed vite || busy 5173; then
+    fail "Port 5173 is occupied but /history did not return PremiseFold. Check the Vite terminal or $state/vite.log"
+  fi
+  command -v node >/dev/null || fail 'Node is missing. Run nvm install 24 and start again.'
+  if [[ ! -f "$vite" ]]; then
+    [[ "$action" != status ]] || fail 'Vite is missing. Run bash scripts/website.sh --gemini to install the frontend and start it.'
+    command -v npm >/dev/null || fail 'npm is missing. Run nvm install 24 and start again.'
+    echo 'Installing the locked frontend dependencies, including Vite…'
+    npm --prefix frontend ci --include=dev --include=optional --ignore-scripts --no-audit --no-fund ||
+      fail 'Frontend installation failed. Check the first npm error above.'
+    [[ -f "$vite" ]] || fail 'Vite is still missing after npm ci. Check the frontend lockfile.'
+  fi
+  [[ "$action" != status ]] || fail 'Nothing is listening on port 5173. Run bash scripts/website.sh --gemini from this folder.'
   # Keep backend credentials out of the frontend environment.
   (
     cd frontend
@@ -75,11 +93,11 @@ if ! web_up; then
   pid=$!
   echo "$pid" > "$state/vite.pid"
   for _ in {1..80}; do
-    kill -0 "$pid" 2>/dev/null || fail "Vite exited. Check $state/vite.log"
+    kill -0 "$pid" 2>/dev/null || vite_failure
     if web_up; then break; fi
     sleep 0.25
   done
-  web_up || fail "Website did not become ready. Check $state/vite.log"
+  web_up || vite_failure
 fi
 echo "Website is running on $site/"
 if ! managed vite; then echo 'Reusing the existing frontend. Keep its terminal open.'; fi

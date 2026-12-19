@@ -28,7 +28,9 @@ This release continues on **phase-2-spring-boot**. If the status is clean and yo
 
 Use the repository root with the original private database settings. A fresh installation needs the [setup below](#start-the-database-and-api) first. Use Java 21, Node 24 and npm 11.
 
-In a Linux Codespace run `npm --prefix frontend ci` once at first setup and when the lockfile changes. To switch from the older two-terminal setup, press Ctrl+C in the Vite and Spring terminals once. Leave PostgreSQL and the private `.env` intact.
+If the shell reports `scripts/website.sh: No such file or directory`, update your existing `phase-2-spring-boot` checkout first. The launcher was added in `6293aad`. From the project root run `git fetch origin phase-2-spring-boot && git merge --ff-only FETCH_HEAD`. If Git reports conflicting edits, preserve them before continuing.
+
+In a Linux Codespace the launcher installs the locked frontend dependencies if Vite is missing. Run `npm --prefix frontend ci` when the lockfile changes. To switch from the older two-terminal setup, press Ctrl+C in the Vite and Spring terminals once. Leave PostgreSQL and the private `.env` intact.
 
 ```bash
 cd /workspaces/PremiseFold
