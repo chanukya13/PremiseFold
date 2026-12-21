@@ -1,0 +1,25 @@
+# Limit the Docker context to build inputs, even in a populated Codespace.
+**
+!pom.xml
+!frontend/
+frontend/*
+!frontend/package.json
+!frontend/package-lock.json
+!frontend/index.html
+!frontend/tsconfig.json
+!frontend/vite.config.ts
+!frontend/src/
+!frontend/src/**
+!frontend/public/
+!frontend/public/**
+!src/
+src/*
+!src/main/
+!src/main/**
+**/.env*
+**/*.pem
+**/*.key
+**/*.p12
+**/*.jks
+**/*.dump
+**/*.log

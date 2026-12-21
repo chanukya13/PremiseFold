@@ -19,6 +19,13 @@ async function request<T>(path: string, contract: z.ZodType<T>, init: RequestIni
   // Writes may already have reached Spring. Never retry or cut them off here.
   const deadline = !init.method || init.method === 'GET' ? AbortSignal.timeout(15_000) : null
   const signal = deadline && init.signal ? AbortSignal.any([init.signal, deadline]) : deadline ?? init.signal
+  const headers = new Headers(init.headers)
+  headers.set('Accept', 'application/json')
+  if (init.method === 'POST' || init.method === 'DELETE') {
+    // Spring Security supplies a fresh cookie when the hosted UI loads.
+    const token = document.cookie.match(/(?:^|;\s*)XSRF-TOKEN=([^;]+)/)?.[1]
+    if (token) headers.set('X-XSRF-TOKEN', token)
+  }
   let response: Response
   let value: unknown
   try {
@@ -26,7 +33,7 @@ async function request<T>(path: string, contract: z.ZodType<T>, init: RequestIni
       cache: 'no-store',
       ...init,
       signal,
-      headers: { Accept: 'application/json', ...init.headers },
+      headers,
     })
     value = response.status === 204 ? undefined : await response.json().catch((error: unknown) => {
       if (signal?.aborted) throw error
@@ -38,6 +45,8 @@ async function request<T>(path: string, contract: z.ZodType<T>, init: RequestIni
     throw new ApiError('Connection lost. Check that PremiseFold is running.')
   }
   if (!response.ok) {
+    if (response.status === 401) throw new ApiError('Reload this page to sign in to PremiseFold.', 401)
+    if (response.status === 403) throw new ApiError('Reload the page to refresh your access before trying again.', 403)
     const parsed = apiError.safeParse(value)
     throw new ApiError(
       parsed.success

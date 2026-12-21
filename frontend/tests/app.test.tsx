@@ -41,6 +41,22 @@ afterEach(() => {
   localStorage.clear()
 })
 describe('the API boundary', () => {
+  it('sends the current CSRF cookie on writes only', async () => {
+    const send = vi.fn().mockResolvedValue(new Response(null, { status: 204 }))
+    vi.stubGlobal('fetch', send)
+    document.cookie = 'XSRF-TOKEN=test-token; Path=/'
+    try {
+      await api.remove(id)
+      await api.evaluate(input).catch(() => undefined)
+      await api.generate(id).catch(() => undefined)
+      await api.history(0, 6).catch(() => undefined)
+      const headers = send.mock.calls.map(([, options]) => new Headers(options.headers))
+      expect(headers.map(h => h.get('X-XSRF-TOKEN'))).toEqual(['test-token', 'test-token', 'test-token', null])
+      expect(headers[1].get('Content-Type')).toBe('application/json')
+    } finally {
+      document.cookie = 'XSRF-TOKEN=; Max-Age=0; Path=/'
+    }
+  })
   it('accepts intentional zero ratings and trims text', () => {
     const data = form.parse({ ...input, country: ' India ', ratings: { ...ratings, marketDemand: 0 } })
     expect(data.country).toBe('India')

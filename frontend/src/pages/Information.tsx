@@ -212,9 +212,8 @@ export function Settings() {
       <section className="panel pad">
         <h2>Workspace privacy</h2>
         <p>
-          Everyone with access to this development workspace can read or delete its reports. Account
-          management will follow authentication. Keep the preview private and use fictional or
-          non-sensitive information.
+          Everyone with access to this workspace can read or delete its reports.
+          Keep access private and use fictional or non-sensitive information.
         </p>
       </section>
     </>

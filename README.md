@@ -6,7 +6,9 @@ PremiseFold helps founders choose assumptions to validate before investing time 
 
 **Gemini analysis is optional.** A separate POST uses a saved evaluation to request a critical business report. The original Java score remains authoritative. PostgreSQL stores one report per evaluation so revisiting a report consumes no additional model tokens. The automated tests use an HTTP stand-in. The development database also contains a completed Gemini report for the fictional MediQueue evaluation. It survived a restart with all 13 sections and eight critiques.
 
-**Private development only.** Anyone who can reach this API can read or delete saved evaluations and, when enabled, trigger billable generation. Keep Spring and frontend ports private. Do not forward PostgreSQL. Use fictional, non-confidential profiles. A generation request transmits the seven profile fields, ratings, weights, points, score, classification, rating source, limits of the assessment and methodology version to Google. Remove personal data before submitting a profile. Authentication and record ownership are still pending.
+**Open PremiseFold without Codespaces.** [Set up a password-protected site on Render and Neon](docs/standalone.md). The hosted build serves React and Spring Boot at one URL. It uses one owner account for all reports.
+
+**Local development.** Anyone who can reach the local API can read or delete saved evaluations and, when enabled, trigger billable generation. Keep Spring and frontend ports private. Do not forward PostgreSQL. Use fictional, non-confidential profiles. A generation request transmits the seven profile fields, ratings, weights, points, score, classification, rating source, limits of the assessment and methodology version to Google. Remove personal data before submitting a profile. There are no separate user accounts or per-person records.
 
 [Phase IV setup and API](docs/phase-4-api.md) · [Audit and diagrams](docs/phase-4-architecture.md) · [AI concepts](docs/phase-4-ai-concepts.md) · [Code walkthrough](docs/phase-4-code-explanation.md) · [Debugging](docs/phase-4-debugging-guide.md) · [Quality review](docs/phase-4-quality.md)
 

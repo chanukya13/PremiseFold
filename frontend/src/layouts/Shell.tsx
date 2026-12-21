@@ -42,8 +42,8 @@ function Sidebar({ close }: { close?: () => void }) {
       <div className="privacy-note">
         <LockKeyhole />
         <div>
-          <b>Development workspace</b>
-          <p>History is shared. Use non-sensitive examples only.</p>
+          <b>Workspace privacy</b>
+          <p>Keep access private. Use non-sensitive examples only.</p>
         </div>
       </div>
     </div>
