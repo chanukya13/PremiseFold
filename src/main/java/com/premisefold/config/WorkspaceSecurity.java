@@ -53,7 +53,7 @@ class WorkspaceSecurity {
         return http
                 .authorizeHttpRequests(auth -> auth
                         .requestMatchers(HttpMethod.GET, "/api/v1/health", "/login",
-                                "/signin.css", "/signin.js", "/fold.svg").permitAll()
+                                "/signin.css", "/signin.js", "/workspace-start.js", "/fold.svg").permitAll()
                         .anyRequest().hasRole("OWNER"))
                 .requestCache(cache -> cache.requestCache(pages))
                 .formLogin(form -> form.loginPage("/login").failureUrl("/login?error"))

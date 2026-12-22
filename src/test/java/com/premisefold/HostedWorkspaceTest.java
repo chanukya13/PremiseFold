@@ -87,6 +87,9 @@ class HostedWorkspaceTest {
                 }
                 assertEquals(200, send("/signin.css").statusCode());
                 assertEquals(200, send("/signin.js").statusCode());
+                var worker = send("/workspace-start.js");
+                assertEquals(200, worker.statusCode());
+                assertTrue(worker.headers().firstValue("Content-Type").orElseThrow().contains("javascript"));
                 redirect(login(password, false), "/login?expired");
                 assertTrue(send("/login?expired").body().contains("cookies"));
                 redirect(login("incorrect-password", true), "/login?error");

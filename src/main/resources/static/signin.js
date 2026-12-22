@@ -3,6 +3,13 @@ const password = document.getElementById('password')
 const reveal = document.getElementById('reveal')
 const notice = document.getElementById('notice')
 
+// A returning browser can recover even when the hosting gateway answers before Spring.
+if ('serviceWorker' in navigator) {
+  navigator.serviceWorker.register('/workspace-start.js').catch(() => {
+    // Private browsing or disabled workers must not block sign-in.
+  })
+}
+
 reveal.hidden = false
 reveal.addEventListener('click', () => {
   const hidden = password.type === 'password'
