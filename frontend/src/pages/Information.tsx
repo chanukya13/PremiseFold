@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import { BookOpen, Monitor, Moon, RotateCcw, Sun } from 'lucide-react'
+import { csrfToken, signOut } from '../api/client'
 import { useExample, useCriteria, useReadiness } from '../api/queries'
 import { usePreferences } from '../components/Preferences'
 import { Breakdown, ScoreRing } from '../components/Charts'
@@ -137,6 +138,7 @@ function WorkspaceStatus() {
 export function Settings() {
   const { options, systemReduced, temporary, update } = usePreferences()
   const [reset, setReset] = useState(false)
+  const [logout, setLogout] = useState<'idle' | 'pending' | 'failed'>('idle')
   return (
     <>
       <PageHeading title="Settings" description="Manage your display preferences and check workspace connections." />
@@ -215,6 +217,20 @@ export function Settings() {
           Everyone with access to this workspace can read or delete its reports.
           Keep access private and use fictional or non-sensitive information.
         </p>
+        {csrfToken() && (
+          <button
+            type="button"
+            className="btn secondary"
+            disabled={logout === 'pending'}
+            onClick={() => {
+              setLogout('pending')
+              void signOut().catch(() => setLogout('failed'))
+            }}
+          >
+            {logout === 'pending' ? 'Signing out…' : 'Sign out'}
+          </button>
+        )}
+        {logout === 'failed' && <p role="alert">Could not sign out. Reload this page and try again.</p>}
       </section>
     </>
   )

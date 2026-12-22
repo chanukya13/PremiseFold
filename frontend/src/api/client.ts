@@ -14,6 +14,21 @@ const apiError = z.object({
   message: z.string(),
   fieldErrors: z.record(z.string(), z.string()).optional(),
 })
+export function csrfToken() {
+  return document.cookie.match(/(?:^|;\s*)XSRF-TOKEN=([^;]+)/)?.[1]
+}
+
+export async function signOut() {
+  const token = csrfToken()
+  if (!token) throw new ApiError('Reload this page before signing out.')
+  const response = await fetch('/logout', {
+    method: 'POST',
+    headers: { 'X-XSRF-TOKEN': token },
+  })
+  if (!response.ok) throw new ApiError('Could not sign out. Reload this page and try again.')
+  window.location.replace('/login')
+}
+
 async function request<T>(path: string, contract: z.ZodType<T>, init: RequestInit = {}): Promise<T> {
   // Bound stalled reads, including a response whose body never finishes.
   // Writes may already have reached Spring. Never retry or cut them off here.
@@ -23,7 +38,7 @@ async function request<T>(path: string, contract: z.ZodType<T>, init: RequestIni
   headers.set('Accept', 'application/json')
   if (init.method === 'POST' || init.method === 'DELETE') {
     // Spring Security supplies a fresh cookie when the hosted UI loads.
-    const token = document.cookie.match(/(?:^|;\s*)XSRF-TOKEN=([^;]+)/)?.[1]
+    const token = csrfToken()
     if (token) headers.set('X-XSRF-TOKEN', token)
   }
   let response: Response

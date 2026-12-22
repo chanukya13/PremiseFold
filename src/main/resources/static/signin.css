@@ -1,0 +1,83 @@
+:root {
+  color-scheme: light dark;
+  --bg: #f8f9fd;
+  --card: #fff;
+  --ink: #131627;
+  --muted: #596479;
+  --border: #d9dfeb;
+  --link: #6040d6;
+  --error: #ae2040;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #0b0d14;
+    --card: #171a24;
+    --ink: #f5f6fc;
+    --muted: #b3bbd1;
+    --border: #363b50;
+    --link: #baaaff;
+    --error: #ffa1b1;
+  }
+}
+* { box-sizing: border-box; }
+body {
+  margin: 0;
+  color: var(--ink);
+  background: radial-gradient(ellipse at 50% 0%, #8962ff21, transparent 62%), var(--bg);
+  font: 16px/1.5 system-ui, sans-serif;
+  letter-spacing: -.015em;
+  display: grid;
+  place-items: center;
+  min-height: 100svh;
+  padding: 28px 18px;
+}
+main { width: min(100%, 418px); min-width: 0; }
+.brand {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  font-size: 25px;
+  font-weight: 730;
+  letter-spacing: -.055em;
+  margin-bottom: 26px;
+}
+section {
+  padding: clamp(22px, 6vw, 36px);
+  background: var(--card);
+  border: 1px solid var(--border);
+  border-radius: 22px;
+  box-shadow: 0 18px 60px -24px #33227338;
+}
+h1 { margin: 0; font-size: 28px; letter-spacing: -.045em; line-height: 1.25; }
+p { margin: 7px 0 0; color: var(--muted); font-size: 15px; }
+form { margin: 26px 0 20px; }
+label { font-size: 14px; font-weight: 600; }
+.field {
+  margin-top: 7px;
+  display: flex;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  overflow: hidden;
+}
+.field:focus-within, :focus-visible { outline: 3px solid #8866ff; outline-offset: 3px; }
+input, button { font: inherit; border: 0; color: inherit; background: transparent; }
+input { width: 100%; min-width: 0; padding: 12px; }
+input:focus { outline: none; }
+button, summary { cursor: pointer; font-weight: 600; }
+#reveal, summary { color: var(--link); font-size: 14px; }
+#reveal { padding: 0 14px; }
+#reveal:focus-visible { outline-offset: -4px; }
+.submit {
+  width: 100%;
+  margin-top: 20px;
+  padding: 13px;
+  background: #6947e9;
+  color: #fff;
+  border-radius: 10px;
+}
+.submit:hover { background: #5736da; }
+#notice { color: var(--error); font-size: 14px; overflow-wrap: anywhere; }
+#notice:empty { display: none; }
+details { border-top: 1px solid var(--border); padding-top: 18px; }
+details p { font-size: 14px; overflow-wrap: anywhere; }

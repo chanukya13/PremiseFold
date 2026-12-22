@@ -1,0 +1,39 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="robots" content="noindex, nofollow" />
+    <title>Sign in | PremiseFold</title>
+    <link rel="icon" href="/fold.svg" type="image/svg+xml" />
+    <link rel="stylesheet" href="/signin.css" />
+    <script src="/signin.js" defer></script>
+  </head>
+  <body>
+    <main>
+      <div class="brand"><img src="/fold.svg" width="36" height="38" alt="" />PremiseFold</div>
+      <section aria-labelledby="welcome">
+        <h1 id="welcome">Welcome back</h1>
+        <p>Sign in to your private workspace.</p>
+        <form method="post" action="/login">
+          <input type="hidden" name="_csrf" value="{{csrf}}" />
+          <input type="hidden" name="username" value="owner" autocomplete="username" />
+          <label for="password">Workspace password</label>
+          <div class="field">
+            <input id="password" type="password" name="password" required
+                   autocapitalize="none" spellcheck="false" autocomplete="current-password"
+                   aria-describedby="notice" />
+            <button type="button" id="reveal" aria-controls="password" hidden>Show</button>
+          </div>
+          <p id="notice" role="alert">{{message}}</p>
+          <button type="submit" class="submit">Sign in</button>
+        </form>
+        <details>
+          <summary>Where do I find my password?</summary>
+          <p>In Render, open <strong>premisefold → Environment</strong>.
+            Copy the value of <code>WORKSPACE_PASSWORD</code>. Keep it private.</p>
+        </details>
+      </section>
+    </main>
+  </body>
+</html>
