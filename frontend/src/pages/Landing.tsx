@@ -15,6 +15,7 @@ import {
   Sparkles,
   X,
 } from 'lucide-react'
+import { browserMode } from '../api/client'
 import { useExample, useCriteria } from '../api/queries'
 import { Brand, Failure, Loading, StartButton } from '../components/Common'
 import { ThemeToggle } from '../components/Preferences'
@@ -118,7 +119,7 @@ const features = [
   [
     Sparkles,
     'AI business analysis',
-    'Explore strengths, weaknesses and threats with Gemini. Challenge market estimates and look at alternatives your customers already use.',
+    'Use optional Gemini analysis to explore strengths, weaknesses and threats. Challenge market estimates and look at alternatives your customers already use.',
   ],
   [
     ListChecks,
@@ -130,7 +131,7 @@ const steps = [
   ['Describe your idea', 'Identify the customer, problem and business model.'],
   ['Rate eight factors', 'Choose a rating that reflects what you know today.'],
   ['Review your score', 'Trace the result back to every weighted contribution.'],
-  ['Request an AI analysis', 'Ask Gemini for a separate critique of your assumptions.'],
+  ['Challenge your assumptions', 'Use a customer interview or an optional Gemini critique to identify missing evidence.'],
   ['Test with customers', 'Run the suggested experiments before investing more.'],
 ]
 export default function Landing() {
@@ -144,7 +145,7 @@ export default function Landing() {
           <div className="container-x hero-grid">
             <div className="hero-copy">
               <div className="badge">
-                <Sparkles /> AI-powered startup validation
+                <Sparkles /> {browserMode ? 'Startup idea validation' : 'AI-powered startup validation'}
               </div>
               <h1>
                 Validate before

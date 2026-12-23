@@ -502,7 +502,7 @@
   flex: auto;
 }
 .progress li:last-child {
-  flex: 0;
+  flex: 0 0 auto;
 }
 .progress li:not(:last-child)::after {
   content: '';

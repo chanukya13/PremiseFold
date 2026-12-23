@@ -1,15 +1,11 @@
 import { z } from 'zod'
 import * as schema from './contracts'
 
-export class ApiError extends Error {
-  constructor(
-    message: string,
-    readonly status = 0,
-    readonly fields: Record<string, string> = {},
-  ) {
-    super(message)
-  }
-}
+import { ApiError } from './error'
+import { browserApi } from './browser'
+export { ApiError } from './error'
+export const browserMode = import.meta.env.MODE === 'vercel'
+
 const apiError = z.object({
   message: z.string(),
   fieldErrors: z.record(z.string(), z.string()).optional(),
@@ -94,7 +90,7 @@ async function readAnalysis(id: string, signal?: AbortSignal) {
     throw e
   }
 }
-export const api = {
+const springApi = {
   health: (signal?: AbortSignal) =>
     request('health', z.object({ status: z.literal('UP'), application: z.string() }), { signal }),
   readiness: (signal?: AbortSignal) =>
@@ -122,6 +118,7 @@ export const api = {
   readAnalysis,
   generate: (id: string) => request(url(id) + '/ai-analysis', reportFor(id), { method: 'POST' }),
 }
+export const api: typeof springApi = browserMode ? browserApi : springApi
 export function failureText(error: unknown) {
   if (!(error instanceof ApiError)) return 'Something went wrong. Please try again.'
   const hint = Object.entries(error.fields)[0]

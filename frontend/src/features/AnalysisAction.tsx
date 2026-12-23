@@ -2,9 +2,9 @@ import { useEffect, useState, type ReactNode } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import { ArrowRight, ShieldCheck, Sparkles } from 'lucide-react'
 import { queryOptions, useIsMutating, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { api, ApiError } from '../api/client'
+import { api, ApiError, browserMode } from '../api/client'
 import type { Analysis, Report } from '../api/contracts'
-import { recordKey } from '../api/queries'
+import { recordKey, useReadiness } from '../api/queries'
 import { dateTime, Dialog, Failure, Loading, toResult } from '../components/Common'
 
 const hints: Record<string, string> = {
@@ -32,6 +32,7 @@ export function AnalysisAction({
   id: string
   render?: (analysis: Analysis, report: Report) => ReactNode
 }) {
+  const status = useReadiness(browserMode)
   const [confirm, setConfirm] = useState(false)
   const [openWhenReady, setOpenWhenReady] = useState(false)
   const navigate = useNavigate()
@@ -76,6 +77,23 @@ export function AnalysisAction({
     }
   }, [openWhenReady, completed, id, navigate])
   if (render && completed) return render(data, completed)
+  if (browserMode && !completed && !posting && !saved.isPending && !saved.isError && status.data?.gemini !== 'CONFIGURED') {
+    return (
+      <section className="panel ai-box pad">
+        <div className="ai-intro">
+          <span className="glyph"><Sparkles /></span>
+          <div>
+            <h2>AI business analysis</h2>
+            <p>{status.isPending ? 'Checking Gemini availability…' : status.isError
+              ? 'Gemini is temporarily unavailable. Your evaluation is saved.'
+              : 'Gemini is off for this site. Your score and history are available in this browser.'}</p>
+          </div>
+        </div>
+        {!status.isPending && <button className="btn secondary" disabled={status.isFetching}
+          onClick={() => void status.refetch()}>Check availability</button>}
+      </section>
+    )
+  }
   const retry = data?.status === 'FAILED' || data?.status === 'PROCESSING' || mutation.isError
   return (
     <section className="panel ai-box pad">
@@ -98,8 +116,8 @@ export function AnalysisAction({
         </Link>
       ) : posting || current(data) ? (
         <Loading>
-          Analysis in progress. If Gemini is busy, PremiseFold will retry automatically.{' '}
-          {openWhenReady ? 'Your report will open when ready.' : 'You can leave and return to this report.'}
+          Analysis in progress. {browserMode ? 'Keep this tab open until the report is saved.' : 'If Gemini is busy, PremiseFold will retry automatically.'}{' '}
+          {openWhenReady ? 'Your report will open when ready.' : !browserMode && 'You can leave and return to this report.'}
         </Loading>
       ) : mutation.isError && saved.isFetching ? (
         <Loading>Checking whether your report was saved…</Loading>

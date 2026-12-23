@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { BookOpen, Monitor, Moon, RotateCcw, Sun } from 'lucide-react'
-import { csrfToken, signOut } from '../api/client'
+import { browserMode, csrfToken, signOut } from '../api/client'
 import { useExample, useCriteria, useReadiness } from '../api/queries'
 import { usePreferences } from '../components/Preferences'
 import { Breakdown, ScoreRing } from '../components/Charts'
@@ -82,7 +82,7 @@ export function Methodology() {
         </p>
         <p>
           Optional Gemini analysis uses the saved profile to identify risks and propose experiments. It
-          cannot change the Java score or independently verify market demand.
+          cannot change the weighted score or independently verify market demand.
         </p>
       </section>
     </>
@@ -107,11 +107,11 @@ function WorkspaceStatus() {
       {status.isError ? (
         <Failure error={status.error} />
       ) : status.isPending ? (
-        <Loading>Checking the backend and database…</Loading>
+        <Loading>{browserMode ? 'Checking storage and Gemini…' : 'Checking the backend and database…'}</Loading>
       ) : (
         <>
           <div className="setting-row">
-            <h3>Backend and database</h3>
+            <h3>{browserMode ? 'Browser storage' : 'Backend and database'}</h3>
             <span className="pill good">Connected</span>
           </div>
           <div className="setting-row">
@@ -214,10 +214,11 @@ export function Settings() {
       <section className="panel pad">
         <h2>Workspace privacy</h2>
         <p>
-          Everyone with access to this workspace can read or delete its reports.
-          Keep access private and use fictional or non-sensitive information.
+          {browserMode
+            ? 'Evaluations and reports stay in this browser. Clearing site data removes them. Anyone using this browser profile can see them. Only send non-sensitive examples to Gemini.'
+            : 'Everyone with access to this workspace can read or delete its reports. Keep access private and use fictional or non-sensitive information.'}
         </p>
-        {csrfToken() && (
+        {!browserMode && csrfToken() && (
           <button
             type="button"
             className="btn secondary"

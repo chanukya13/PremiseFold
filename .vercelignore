@@ -1,0 +1,17 @@
+.git
+.env*
+**/.env*
+**/node_modules
+**/dist
+**/target
+**/playwright-report
+**/test-results
+**/coverage
+**/*.log
+**/*.key
+**/*.pem
+**/*.dump
+pgdata
+postgres-data
+ai-reports
+.gemini

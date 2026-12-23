@@ -14,7 +14,7 @@ import {
   Activity,
   Inbox,
 } from 'lucide-react'
-import { api, ApiError, failureText } from '../api/client'
+import { api, ApiError, browserMode, failureText } from '../api/client'
 import { recordKey, useHealth, useHistory } from '../api/queries'
 import type { Summary } from '../api/contracts'
 import {
@@ -99,7 +99,7 @@ export function Overview() {
         action={
           <span role="status" className={'pill ' + (health.isSuccess && !storageDown ? 'good' : '')}>
             <Activity />
-            {storageDown ? 'Storage unavailable' : health.isSuccess ? 'API online' : health.isPending ? 'Checking API' : 'API unavailable'}
+            {storageDown ? 'Storage unavailable' : browserMode ? (health.isSuccess ? 'Saved in this browser' : health.isPending ? 'Checking storage' : 'Storage unavailable') : health.isSuccess ? 'API online' : health.isPending ? 'Checking API' : 'API unavailable'}
           </span>
         }
       />
@@ -191,7 +191,7 @@ export function History() {
     <>
       <PageHeading
         title="Validation history"
-        description="Saved evaluations in this shared workspace, newest first."
+        description={browserMode ? "Evaluations saved in this browser, newest first." : "Saved evaluations in this shared workspace, newest first."}
         action={
           <button
             type="button"
@@ -264,8 +264,7 @@ export function History() {
         <Dialog title="Delete evaluation?" busy={remove.isPending} close={() => select(null)}>
           <p>
             This permanently deletes the <strong>{selected.startupName}</strong> evaluation from{' '}
-            {dateTime(selected.createdAt, true)}, including its AI report, for everyone in this
-            workspace. You cannot undo this.
+            {dateTime(selected.createdAt, true)}, including its AI report, {browserMode ? 'from this browser' : 'for everyone in this workspace'}. You cannot undo this.
           </p>
           {remove.isError && <Failure error={remove.error} />}
           <div className="actions end">

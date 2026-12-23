@@ -1,5 +1,6 @@
 import { lazy, Suspense, useEffect } from 'react'
-import { Link, Route, Routes, useLocation } from 'react-router-dom'
+import { browserMode } from './api/client'
+import { Link, Navigate, Route, Routes, useLocation } from 'react-router-dom'
 import { Loading } from './components/Common'
 import Shell from './layouts/Shell'
 import Landing from './pages/Landing'
@@ -54,6 +55,7 @@ export default function App() {
       <Navigation />
       <Routes>
         <Route path="/" element={<Landing />} />
+        {browserMode && <Route path="login" element={<Navigate to="/" replace />} />}
         <Route element={<Shell />}>
           <Route path="dashboard" element={<Overview />} />
           <Route

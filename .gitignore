@@ -50,3 +50,6 @@ coverage/
 playwright-report/
 test-results/
 *.tsbuildinfo
+
+# Local Vercel metadata
+.vercel/

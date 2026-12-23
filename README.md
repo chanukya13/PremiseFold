@@ -2,6 +2,16 @@
 
 PremiseFold helps founders choose assumptions to validate before investing time and money. Eight ratings produce an explainable score. The fictional MediQueue demo gives **75.0/100** and **Promising but requires improvement**. The inputs are supplied by a founder. The score does not predict a probability of success.
 
+## Vercel demo
+
+This branch opens directly in the browser. Select **Validate your idea → Try MediQueue** to fill the sample. Scoring and history use local browser storage. Each browser profile has its own evaluations. Optional Gemini reports use a server-side Vercel Function after confirmation. No private workspace password or database connection is required.
+
+Read the [Vercel setup, testing and privacy guide](docs/vercel.md) for deployment instructions. Choose the **vercel** branch and the repository root.
+
+## Original Spring Boot workspace
+
+The rest of this README describes the original Java and PostgreSQL application. Its deployment and credentials are independent of the Vercel demo.
+
 **Phase V adds [the private React workspace](docs/phase-5-frontend.md).** Validate an idea, inspect the saved score, open a Gemini report, review critical assumptions and experiments, and revisit paginated history. All eight weights and the sample score come from Java.
 
 **Gemini analysis is optional.** A separate POST uses a saved evaluation to request a critical business report. The original Java score remains authoritative. PostgreSQL stores one report per evaluation so revisiting a report consumes no additional model tokens. The automated tests use an HTTP stand-in. The development database also contains a completed Gemini report for the fictional MediQueue evaluation. It survived a restart with all 13 sections and eight critiques.

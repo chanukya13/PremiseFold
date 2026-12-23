@@ -4,12 +4,13 @@ import { ArrowLeft, ArrowRight, Check, Pencil, LoaderCircle, Info } from 'lucide
 import { useForm, Controller } from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
 import { useMutation, useIsMutating, useQueryClient } from '@tanstack/react-query'
-import { api, ApiError } from '../api/client'
+import { api, ApiError, browserMode } from '../api/client'
 import { useCriteria, recordKey } from '../api/queries'
 import { questionnaire, profile, type Criteria, type Submission } from '../api/contracts'
 import { Failure, Loading, PageHeading, toResult } from '../components/Common'
 import { Details, fields } from '../features/Profile'
 import { guide } from '../features/factors'
+import sample from '../api/mediqueue.json'
 
 export default function Wizard() {
   const criteria = useCriteria()
@@ -25,12 +26,13 @@ function Questionnaire({ rules }: { rules: Criteria }) {
   const qc = useQueryClient()
   const {
     register,
+    reset,
     control,
     watch,
     getValues,
     trigger,
     handleSubmit,
-    formState: { errors, isSubmitting },
+    formState: { errors, isSubmitting, isDirty },
   } = useForm<Submission>({
     defaultValues: { ratings: {} },
     resolver: zodResolver(questionnaire(rules)),
@@ -98,7 +100,12 @@ function Questionnaire({ rules }: { rules: Criteria }) {
     <div className="wizard">
       <PageHeading
         title="New validation"
-        description="Use non-sensitive information. Everyone in this workspace can view saved reports."
+        action={browserMode && step === 0 && !isDirty && (
+          <button className="btn secondary" onClick={() => reset(sample, { keepDefaultValues: true })}>
+            Try MediQueue
+          </button>
+        )}
+        description={browserMode ? "Your evaluation is saved in this browser. Use non-sensitive examples." : "Use non-sensitive information. Everyone in this workspace can view saved reports."}
       />
       <ol className="progress">
         {steps.map((s, i) => (
@@ -133,7 +140,7 @@ function Questionnaire({ rules }: { rules: Criteria }) {
               ? 'All seven fields are required. You can edit them before submitting.'
               : step === 1
                 ? 'Choose each rating yourself. These estimates reflect your current knowledge.'
-                : 'Check the inputs below. Submitting will save a new evaluation in the shared history.'}
+                : browserMode ? 'Check the inputs below. Submitting will save the evaluation in this browser.' : 'Check the inputs below. Submitting will save a new evaluation in the shared history.'}
           </p>
           {step === 1 && (
             <span className="pill" role="status">

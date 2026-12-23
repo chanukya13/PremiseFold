@@ -55,10 +55,12 @@ export function useHealth() {
     queryFn: ({ signal }) => api.health(signal),
   })
 }
-export function useReadiness() {
+export function useReadiness(enabled = true) {
   return useQuery({
     ...reconnect,
     queryKey: ['readiness'],
+    enabled,
+    staleTime: 60000,
     queryFn: ({ signal }) => api.readiness(signal),
   })
 }

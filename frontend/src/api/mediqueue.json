@@ -1,0 +1,19 @@
+{
+  "startupName": "MediQueue",
+  "problem": "Patients experience long waiting times at clinics.",
+  "solution": "A digital appointment booking and queue management platform.",
+  "targetCustomers": "Small and medium-sized clinics",
+  "country": "India",
+  "industry": "Healthcare software",
+  "revenueModel": "Monthly subscription paid by clinics.",
+  "ratings": {
+    "problemSeverity": 9,
+    "marketDemand": 8,
+    "willingnessToPay": 7,
+    "competitiveDifferentiation": 6,
+    "technicalFeasibility": 8,
+    "businessModelViability": 7,
+    "customerAccessibility": 6,
+    "executionReadiness": 7
+  }
+}

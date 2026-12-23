@@ -12,6 +12,7 @@ import {
   X,
 } from 'lucide-react'
 import { Brand, NewButton } from '../components/Common'
+import { browserMode } from '../api/client'
 import { ThemeToggle } from '../components/Preferences'
 const links = [
   ['/dashboard', 'Overview', LayoutDashboard],
@@ -42,8 +43,8 @@ function Sidebar({ close }: { close?: () => void }) {
       <div className="privacy-note">
         <LockKeyhole />
         <div>
-          <b>Workspace privacy</b>
-          <p>Keep access private. Use non-sensitive examples only.</p>
+          <b>{browserMode ? 'Saved on this browser' : 'Workspace privacy'}</b>
+          <p>{browserMode ? 'Clearing site data removes your history.' : 'Keep access private. Use non-sensitive examples only.'}</p>
         </div>
       </div>
     </div>
